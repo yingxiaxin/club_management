@@ -371,7 +371,8 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
 <ol class="steps">
   <li>点该行「<b>移出</b>」→ 确认。成员标记为「已退出」，<b>同时解除其微信关联</b>（该成员小程序自动降为访客，看不到名单和活动）。</li>
   <li>反悔：按 2.1 重新录入同名角色，或 OCR 导入同名，即恢复在职。</li>
-</ul>
+</ol>
+<p class="note"><b>全量对账（运营 / Agent）：</b>若要「游戏里有谁库里就只要谁」，核对截图名册后跑本机脚本 <code>cloud/dev-server/scripts/sync-roster-from-excel.mjs</code>（按角色名更新并保留绑定，不在名册的在职会软移出）。详见 <code>docs/进度与交接.md</code>。不要为了对账清空 members 集合。</p>
 <h3 id="members-admin">2.5 任命 / 取消管理员（仅超管可见）</h3>
 <ol class="steps">
   <li>目标成员必须已通过邀请码<b>绑定微信</b>（身份列不是「未关联」）。</li>
