@@ -33,7 +33,9 @@ const CHAR_FIXES = [
 export const TITLE_ALIASES = [
   { canonical: '俱乐部之星', patterns: ['俱乐部之星', '佬乐部之星', '供乐部之星', '任乐部之星', '俱部之星'] },
   { canonical: '正式会员', patterns: ['正式会员', 'IE式会员', 'I式会员', '币式会员', '伟式会员', '正式会伟'] },
-  { canonical: '候补会员', patterns: ['候补会员'] },
+  { canonical: '候补会员', patterns: ['候补会员', '候补会贝'] },
+  { canonical: '白鸦组员', patterns: ['白鸦组员', '白鸦组成员', '白鹅组员'] },
+  { canonical: '理事', patterns: ['理事'] },
   { canonical: '外交官', patterns: ['外交官'] },
   { canonical: '副会长', patterns: ['副会长'] },
   { canonical: '会长', patterns: ['会长'] },

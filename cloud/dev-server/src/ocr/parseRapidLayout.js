@@ -124,6 +124,11 @@ export function parseRapidLayout(items, meta = {}) {
         title = c
         break
       }
+      // 职位列有字但不在别名表：保留原文（如游戏自定义职）
+      const rawTitle = normalizeOcrText(String(it.text || '').replace(/\s+/g, ''))
+      if (rawTitle.length >= 2 && !/^\d+$/.test(rawTitle) && title === '成员') {
+        title = rawTitle
+      }
     }
     // 行内兜底：任意位置扫职位
     if (title === '成员') {
