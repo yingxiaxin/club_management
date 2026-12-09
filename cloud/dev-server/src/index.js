@@ -34,6 +34,7 @@ import * as cloudUsers from './cloudUsers.js'
 import * as cloudBoard from './cloudBoard.js'
 import * as cloudAttendance from './cloudAttendance.js'
 import { recognizeMemberScreenshots } from './ocr/recognize.js'
+import { recognizePartyScreenshots } from './ocr/partyRecognize.js'
 import { humanizeNetworkError, isTransientNetworkError, withRetries } from './ocr/netError.js'
 
 // 加载 cloud/dev-server/.env（可选腾讯云 OCR / 云开发密钥），不覆盖已有环境变量
@@ -881,6 +882,32 @@ app.post('/api/teams/:id/mark-started', requireAdmin, async (req, res) => {
     res.json({ ok: true, data })
   } catch (err) {
     res.status(err.status || 500).json({ ok: false, message: err.message })
+  }
+})
+
+/** 组队面板截图：识别角色名并模糊匹配在职成员（点名预填出勤用，不写库） */
+app.post('/api/ocr/party-parse', requireAdmin, upload.array('images', 12), async (req, res) => {
+  try {
+    const files = req.files || []
+    if (!files.length) {
+      return res.status(400).json({ ok: false, message: '请上传至少一张组队面板截图' })
+    }
+    const buffers = files.map((f) => f.buffer)
+    const data = await recognizePartyScreenshots(buffers)
+    if (!data.matches.length) {
+      return res.status(422).json({
+        ok: false,
+        message: '未能从截图解析出角色名，请确认是游戏组队/队伍面板',
+        data,
+      })
+    }
+    res.json({ ok: true, data })
+  } catch (err) {
+    console.error('[ocr/party-parse]', err)
+    res.status(err.status || (isTransientNetworkError(err) ? 502 : 500)).json({
+      ok: false,
+      message: humanizeNetworkError(err, '组队截图识别') || err.message || '识别失败',
+    })
   }
 })
 

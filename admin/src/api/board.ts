@@ -78,8 +78,21 @@ export type ActivityRsvpSummary = {
   }
 }
 
+/** 点名状态：保存后仅 present/leave/absent；pending 仅未确认 */
+export type AttendanceMark = 'present' | 'leave' | 'absent' | 'pending'
+
 export type AttendancePerson = RsvpPerson & {
-  present: boolean
+  mark: AttendanceMark
+  markLabel: string
+  suggestedMark: AttendanceMark
+  fromAuto: boolean
+}
+
+export type MarkCounts = {
+  present: number
+  leave: number
+  absent: number
+  pending: number
 }
 
 export type AttendancePayload = {
@@ -90,14 +103,14 @@ export type AttendancePayload = {
   occurrenceStarted: boolean
   canEdit: boolean
   saved: boolean
-  presentMemberIds: string[]
+  schemaVersion?: number
+  markCounts: MarkCounts
   presentCount: number
   goingCount: number
   goingCountAtSave: number | null
   updatedAt: string | null
   people: AttendancePerson[]
-  /** 无 RSVP、补录进实到的成员 */
-  extras?: AttendancePerson[]
+  marks?: { memberId: string; status: AttendanceMark }[]
 }
 
 export type MemberStatRecent = {
@@ -112,13 +125,9 @@ export type MemberStatRow = {
   memberId: string
   characterName: string
   pathway: string
-  going: number
-  maybe: number
-  decline: number
-  /** 近窗口内已保存实到场次数（含未报名补录） */
   present: number
-  total: number
-  intentionRate: number | null
+  leave: number
+  absent: number
   recent: MemberStatRecent[]
 }
 
@@ -126,6 +135,7 @@ export type MemberStatsPayload = {
   weeks: number
   cutoffDateKey: string
   todayDateKey: string
+  totalCount?: number
   members: MemberStatRow[]
 }
 
@@ -157,7 +167,10 @@ export function fetchAttendance(id: string, dateKey?: string | null) {
 
 export function saveAttendance(
   id: string,
-  body: { presentMemberIds: string[]; dateKey?: string | null },
+  body: {
+    marks: { memberId: string; status: AttendanceMark; characterName?: string }[]
+    dateKey?: string | null
+  },
 ) {
   return unwrap<AttendancePayload>(http.put(`/api/activities/${id}/attendance`, body))
 }

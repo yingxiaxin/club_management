@@ -41,6 +41,10 @@
   --color-danger: #b86558;
   --color-danger-hover: #d08476;
   --color-danger-glow: rgba(184, 101, 88, 0.38);
+  /* 更鲜明的警示红（点名「依意向」等轻量强调） */
+  --color-danger-bright: #e85a4a;
+  --color-danger-bright-hover: #f46f5f;
+  --color-danger-bright-glow: rgba(232, 90, 74, 0.38);
   --color-info: #7d9ab0;
   --color-info-hover: #9ab4c6;
   --color-info-glow: rgba(125, 154, 176, 0.32);

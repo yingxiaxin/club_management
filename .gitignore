@@ -65,6 +65,9 @@ coverage/
 tmp/
 temp/
 *.tmp
+游戏截图/_ocr_party_test.json
+游戏截图/_party_ocr_match.json
+cloud/dev-server/.tmp-party-ocr.png
 
 # 本机打的云主机更新包 / Tessdata（体积大，不入库；路径见 docs/进度与交接.md）
 /云主机更新*/

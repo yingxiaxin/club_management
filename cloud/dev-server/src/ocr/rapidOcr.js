@@ -99,7 +99,7 @@ function parseCliJson(raw) {
   }
 }
 
-async function runCliOnFile(imagePath) {
+export async function runCliOnFile(imagePath) {
   const ok = await isRapidOcrAvailable()
   if (!ok) throw new Error(availability?.reason || 'RapidOCR 不可用')
   const py = availability.python
@@ -132,7 +132,8 @@ async function runCliOnFile(imagePath) {
  * @param {Buffer} imageBuffer
  * @param {{width?:number,height?:number}} meta
  */
-export async function recognizeWithRapid(imageBuffer, meta = {}) {
+/** 仅返回 RapidOCR 原始 items（组队面板等非成员列表版面） */
+export async function recognizeRapidItems(imageBuffer) {
   const tmp = path.join(
     os.tmpdir(),
     `club-ocr-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.png`,
@@ -140,17 +141,10 @@ export async function recognizeWithRapid(imageBuffer, meta = {}) {
   try {
     fs.writeFileSync(tmp, imageBuffer)
     const data = await runCliOnFile(tmp)
-    const items = data.items || []
-    const layoutRows = parseRapidLayout(items, meta)
-    const rawText = rapidItemsToText(items)
-    // 版面解析不足时回退文本解析
-    const candidates =
-      layoutRows.length >= 2 ? layoutRows : parseMemberListText(rawText)
     return {
-      rawText,
-      candidates,
       provider: 'rapidocr',
-      itemCount: items.length,
+      items: data.items || [],
+      elapse: data.elapse || null,
     }
   } finally {
     try {
@@ -158,5 +152,20 @@ export async function recognizeWithRapid(imageBuffer, meta = {}) {
     } catch {
       /* ignore */
     }
+  }
+}
+
+export async function recognizeWithRapid(imageBuffer, meta = {}) {
+  const { items, provider } = await recognizeRapidItems(imageBuffer)
+  const layoutRows = parseRapidLayout(items, meta)
+  const rawText = rapidItemsToText(items)
+  // 版面解析不足时回退文本解析
+  const candidates =
+    layoutRows.length >= 2 ? layoutRows : parseMemberListText(rawText)
+  return {
+    rawText,
+    candidates,
+    provider,
+    itemCount: items.length,
   }
 }

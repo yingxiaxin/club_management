@@ -23,6 +23,47 @@ export function parseOcrImages(files: File[]) {
   )
 }
 
+export type PartyOcrMatch = {
+  localId: string
+  rawText: string
+  ocrName: string
+  truncated: boolean
+  ocrScore?: number
+  status: 'matched' | 'ambiguous' | 'unmatched' | 'empty'
+  method: string
+  confidence: number
+  memberId: string | null
+  characterName: string | null
+  pathway: string | null
+  candidates: string[]
+  selected: boolean
+}
+
+export type PartyOcrParseResult = {
+  provider: string
+  tip: string
+  itemCount: number
+  matches: PartyOcrMatch[]
+  summary: {
+    ocrNames: number
+    matched: number
+    ambiguous: number
+    unmatched: number
+    activeMembers: number
+  }
+}
+
+/** 组队面板截图 → 匹配在职成员（点名预填） */
+export function parsePartyOcrImages(files: File[]) {
+  const form = new FormData()
+  for (const f of files) form.append('images', f)
+  return unwrap(
+    http.post('/api/ocr/party-parse', form, {
+      timeout: OCR_TIMEOUT_MS,
+    }) as Promise<{ data: ApiOk<PartyOcrParseResult> | ApiErr }>,
+  )
+}
+
 export function commitOcrImport(
   jobId: string,
   rows: Array<{

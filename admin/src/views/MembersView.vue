@@ -29,6 +29,10 @@ const ocrTableMaxHeight = Math.round(Math.min(window.innerHeight * 0.38, 380))
 
 const loading = ref(false)
 const rows = ref<Member[]>([])
+/** 最近一次「无内容筛选」加载时的在职总数，供筛选结果对照 */
+const rosterTotal = ref(0)
+/** 当前表格是否来自带内容筛选的查询 */
+const lastLoadFiltered = ref(false)
 const query = reactive({
   q: '',
   /** 途径多选（逗号传给 API） */
@@ -40,6 +44,19 @@ const query = reactive({
 })
 
 const isSuperAdmin = computed(() => getUser()?.role === 'super_admin')
+
+function hasContentFilters() {
+  return Boolean(
+    query.q.trim() ||
+      query.pathways.length ||
+      query.title.trim() ||
+      query.accountRole.trim(),
+  )
+}
+
+const countBadgeText = computed(() =>
+  lastLoadFiltered.value ? `筛选 ${rows.value.length} 人` : `在职 ${rows.value.length} 人`,
+)
 
 function accountRoleLabel(row: Member) {
   if (!row.boundOpenid) return '未关联'
@@ -132,7 +149,10 @@ async function load() {
     if (query.pathways.length) params.pathway = query.pathways.join(',')
     if (query.title.trim()) params.title = query.title.trim()
     if (query.accountRole.trim()) params.accountRole = query.accountRole.trim()
+    const filtered = hasContentFilters()
     rows.value = await fetchMembers(params)
+    lastLoadFiltered.value = filtered
+    if (!filtered) rosterTotal.value = rows.value.length
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : '加载失败')
   } finally {
@@ -412,8 +432,16 @@ onUnmounted(() => window.removeEventListener('paste', onOcrPaste))
   <section class="page">
     <div class="page-head">
       <div>
-        <h2 class="page-title">成员列表</h2>
-        <p class="page-desc">手动录入 / 编辑，或从游戏「俱乐部成员列表」截图识别导入。</p>
+        <h2 class="page-title">
+          成员列表
+          <span class="count-badge" :title="lastLoadFiltered ? '本次筛选命中人数' : '在职总人数'">
+            {{ countBadgeText }}
+          </span>
+          <span v-if="lastLoadFiltered && rosterTotal > 0" class="count-hint muted">
+            / 在职共 {{ rosterTotal }} 人
+          </span>
+        </h2>
+        <p class="page-desc">手动录入 / 编辑，或从游戏「俱乐部成员列表」截图识别导入。已移出不计入。</p>
       </div>
       <div class="actions">
         <el-button @click="onExport">导出 CSV</el-button>
@@ -457,6 +485,15 @@ onUnmounted(() => window.removeEventListener('paste', onOcrPaste))
         <el-option label="升序" value="asc" />
       </el-select>
       <el-button type="primary" @click="load">查询</el-button>
+      <span class="filter-count">
+        <template v-if="lastLoadFiltered">
+          筛选结果 <strong>{{ rows.length }}</strong> 人
+          <span v-if="rosterTotal > 0" class="muted">（在职 {{ rosterTotal }}）</span>
+        </template>
+        <template v-else>
+          在职 <strong>{{ rows.length }}</strong> 人
+        </template>
+      </span>
     </div>
 
     <div class="card table-wrap">
@@ -733,12 +770,49 @@ onUnmounted(() => window.removeEventListener('paste', onOcrPaste))
   font-size: var(--font-size-xl);
   color: var(--color-brand-hover);
   letter-spacing: 0.04em;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.count-badge {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--color-brand);
+  background: var(--color-brand-muted);
+  border: 1px solid var(--color-brand);
+  border-radius: var(--radius-sm);
+  padding: 0.15em 0.55em;
+}
+
+.count-hint {
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  letter-spacing: 0.02em;
 }
 
 .page-desc {
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
+}
+
+.filter-count {
+  align-self: center;
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+}
+
+.filter-count strong {
+  color: var(--color-brand-hover);
+  font-weight: 700;
+}
+
+.muted {
+  color: var(--color-text-muted);
 }
 
 .actions {

@@ -1,5 +1,5 @@
 /**
- * 场次实到 activity_attendance（P3-board-b）
+ * 场次点名 activity_attendance（P3-board-b · schemaVersion 2）
  * 约定：docs/P3出勤与个人中心.md §2.2
  */
 import tcb from '@cloudbase/node-sdk'
@@ -12,9 +12,8 @@ const require = createRequire(import.meta.url)
 const { resolveOccurrence } = require('../../functions/memberApi/scheduleMatch.js')
 
 const ATTENDANCE = 'activity_attendance'
-const SNAPSHOTS = 'activity_rsvp_snapshots'
-const RSVPS = 'activity_rsvps'
-const RSVP_STATUSES = new Set(['going', 'maybe', 'decline'])
+const SAVED_MARKS = new Set(['present', 'leave', 'absent'])
+const ALL_MARKS = new Set(['present', 'leave', 'absent', 'pending'])
 
 let app = null
 let collectionReady = false
@@ -97,6 +96,33 @@ async function fetchAll(collection, where = null) {
   return all
 }
 
+/** 仅 schemaVersion=2 的文档视为有效已保存点名；旧二态作废 */
+export function isV2AttendanceDoc(doc) {
+  return Boolean(doc && Number(doc.schemaVersion) === 2 && Array.isArray(doc.marks))
+}
+
+export function markLabel(status) {
+  if (status === 'present') return '出勤'
+  if (status === 'leave') return '请假'
+  if (status === 'absent') return '缺勤'
+  if (status === 'pending') return '待定'
+  return String(status || '')
+}
+
+export function suggestedMarkFromRsvp(rsvpStatus) {
+  if (rsvpStatus === 'going') return 'present'
+  if (rsvpStatus === 'decline') return 'leave'
+  if (rsvpStatus === 'maybe') return 'pending'
+  return 'absent'
+}
+
+function rsvpStatusLabel(status) {
+  if (status === 'going') return '参加'
+  if (status === 'maybe') return '待定'
+  if (status === 'decline') return '请假'
+  return '未报名'
+}
+
 export async function getAttendanceDoc(activityId, dateKey) {
   await ensureAttendanceCollection()
   const id = attendanceDocId(activityId, dateKey)
@@ -145,49 +171,67 @@ function occFlags(activity, now = new Date()) {
   }
 }
 
+function countMarks(people) {
+  const markCounts = { present: 0, leave: 0, absent: 0, pending: 0 }
+  for (const p of people) {
+    if (ALL_MARKS.has(p.mark)) markCounts[p.mark] += 1
+  }
+  return markCounts
+}
+
 /**
- * GET 实到：无档时预勾 going；进行中可预勾，已结束可计入统计。
- * 无 RSVP 但已勾实到的人放 extras（补录）。
+ * GET 点名：全员；未保存按意向默认；已保存 v2 回显（RSVP 不覆盖）。
  */
 export async function getAttendance(activityId, dateKeyQuery) {
   const activity = await cloudActivities.getActivity(activityId)
   if (!activity) throw err('活动不存在', 404)
   const dateKey = resolveDateKey(activity, dateKeyQuery)
   const flags = occFlags(activity)
-  const people = await cloudRsvps.listLiveRsvpPeople(activityId)
-  const goingIds = people.filter((p) => p.status === 'going').map((p) => p.memberId).filter(Boolean)
-  const saved = await getAttendanceDoc(activityId, dateKey)
-  const presentSet = new Set(
-    saved && Array.isArray(saved.presentMemberIds)
-      ? saved.presentMemberIds.map(String)
-      : goingIds,
-  )
-  const rows = people.map((p) => ({
-    ...p,
-    present: presentSet.has(String(p.memberId)),
-  }))
 
-  const rsvpIds = new Set(people.map((p) => String(p.memberId || '')).filter(Boolean))
-  const extraIds = [...presentSet].filter((id) => !rsvpIds.has(id))
-  let extras = []
-  if (extraIds.length) {
-    const members = await cloudMembers.listMembers({ sort: 'characterName', order: 'asc' })
-    const byId = new Map(members.map((m) => [String(m.id), m]))
-    extras = extraIds.map((id) => {
-      const m = byId.get(id)
-      return {
-        memberId: id,
-        characterName: m?.characterName || id,
-        pathway: m?.pathway || '',
-        status: '',
-        statusLabel: '未报名',
-        present: true,
-      }
-    })
-    extras.sort((a, b) =>
-      String(a.characterName).localeCompare(String(b.characterName), 'zh-CN'),
-    )
+  const [members, rsvpPeople, rawSaved] = await Promise.all([
+    cloudMembers.listMembers({ sort: 'characterName', order: 'asc' }),
+    cloudRsvps.listLiveRsvpPeople(activityId),
+    getAttendanceDoc(activityId, dateKey),
+  ])
+
+  const saved = isV2AttendanceDoc(rawSaved) ? rawSaved : null
+  const savedMap = new Map()
+  if (saved) {
+    for (const row of saved.marks) {
+      const mid = String(row.memberId || '')
+      if (mid && SAVED_MARKS.has(row.status)) savedMap.set(mid, row.status)
+    }
   }
+
+  const rsvpById = new Map()
+  for (const p of rsvpPeople) {
+    const mid = String(p.memberId || '')
+    if (mid) rsvpById.set(mid, p)
+  }
+
+  const goingCount = rsvpPeople.filter((p) => p.status === 'going').length
+
+  const people = members.map((m) => {
+    const mid = String(m.id)
+    const rsvp = rsvpById.get(mid)
+    const rsvpStatus = rsvp?.status || ''
+    const suggestedMark = suggestedMarkFromRsvp(rsvpStatus)
+    const mark = saved ? savedMap.get(mid) || 'absent' : suggestedMark
+    return {
+      memberId: mid,
+      characterName: m.characterName || mid,
+      pathway: m.pathway || '',
+      status: rsvpStatus,
+      statusLabel: rsvpStatusLabel(rsvpStatus),
+      mark,
+      markLabel: markLabel(mark),
+      suggestedMark,
+      fromAuto: !saved && mark === suggestedMark,
+    }
+  })
+
+  people.sort((a, b) => String(a.characterName).localeCompare(String(b.characterName), 'zh-CN'))
+  const markCounts = countMarks(people)
 
   return {
     activityId: String(activityId),
@@ -197,13 +241,14 @@ export async function getAttendance(activityId, dateKeyQuery) {
     occurrenceStarted: flags.occurrenceStarted,
     canEdit: flags.canEdit,
     saved: Boolean(saved),
-    presentMemberIds: [...presentSet],
-    presentCount: presentSet.size,
-    goingCount: goingIds.length,
+    schemaVersion: 2,
+    markCounts,
+    presentCount: markCounts.present,
+    goingCount,
     goingCountAtSave: saved?.goingCountAtSave ?? null,
     updatedAt: saved?.updatedAt || null,
-    people: rows,
-    extras,
+    people,
+    marks: people.map((p) => ({ memberId: p.memberId, status: p.mark })),
   }
 }
 
@@ -214,9 +259,31 @@ export async function putAttendance(activityId, body = {}, operator = '') {
   const flags = occFlags(activity)
   if (!flags.canEdit) throw err('活动未开始，暂不可点名', 409)
 
-  const rawIds = Array.isArray(body.presentMemberIds) ? body.presentMemberIds : null
-  if (!rawIds) throw err('presentMemberIds 须为数组', 400)
-  const presentMemberIds = [...new Set(rawIds.map(String).filter(Boolean))]
+  const rawMarks = Array.isArray(body.marks) ? body.marks : null
+  if (!rawMarks) throw err('marks 须为数组', 400)
+
+  const pendingNames = []
+  const cleaned = []
+  const seen = new Set()
+  for (const row of rawMarks) {
+    const mid = String(row?.memberId || '').trim()
+    const status = String(row?.status || '').trim()
+    if (!mid) continue
+    if (status === 'pending') {
+      pendingNames.push(String(row.characterName || mid))
+      continue
+    }
+    if (!SAVED_MARKS.has(status)) throw err(`非法点名状态: ${status}`, 400)
+    if (seen.has(mid)) continue
+    seen.add(mid)
+    cleaned.push({ memberId: mid, status })
+  }
+  if (pendingNames.length) {
+    const sample = pendingNames.slice(0, 8).join('、')
+    const more = pendingNames.length > 8 ? ` 等 ${pendingNames.length} 人` : ''
+    throw err(`仍有待定未确认：${sample}${more}。请改为出勤/请假/缺勤后再保存`, 400)
+  }
+  if (!cleaned.length) throw err('marks 不能为空', 400)
 
   const people = await cloudRsvps.listLiveRsvpPeople(activityId)
   const goingCount = people.filter((p) => p.status === 'going').length
@@ -229,7 +296,8 @@ export async function putAttendance(activityId, body = {}, operator = '') {
     .set({
       activityId: String(activityId),
       occurrenceDateKey: dateKey,
-      presentMemberIds,
+      schemaVersion: 2,
+      marks: cleaned,
       goingCountAtSave: goingCount,
       updatedAt: now,
       updatedBy: String(operator || ''),
@@ -239,8 +307,8 @@ export async function putAttendance(activityId, body = {}, operator = '') {
 }
 
 function attendanceBrief(doc) {
-  if (!doc) return null
-  const presentCount = Array.isArray(doc.presentMemberIds) ? doc.presentMemberIds.length : 0
+  if (!isV2AttendanceDoc(doc)) return null
+  const presentCount = doc.marks.filter((m) => m.status === 'present').length
   const going = doc.goingCountAtSave
   let rateLabel = '—'
   if (typeof going === 'number' && going > 0) {
@@ -254,7 +322,7 @@ function attendanceBrief(doc) {
   }
 }
 
-/** 挂到看板卡片上的实到摘要 */
+/** 挂到看板卡片上的出勤摘要 */
 export async function attachAttendanceBriefs(activities) {
   const keys = (activities || [])
     .filter((a) => a.occurrenceDateKey)
@@ -274,11 +342,9 @@ function ensureMemberBucket(byMember, memberId, characterName = '', pathway = ''
       memberId: id,
       characterName: characterName || '',
       pathway: pathway || '',
-      going: 0,
-      maybe: 0,
-      decline: 0,
       present: 0,
-      total: 0,
+      leave: 0,
+      absent: 0,
       recent: [],
     })
   }
@@ -286,7 +352,7 @@ function ensureMemberBucket(byMember, memberId, characterName = '', pathway = ''
 }
 
 /**
- * 成员出勤摘要：近 weeks 周 = live RSVP + 快照 + 已保存实到（含未报名补录）
+ * 成员出勤摘要（考勤向）：仅已保存 v2 点名；名单=全部在职。
  */
 export async function getMemberAttendanceStats({ weeks = 4 } = {}) {
   const w = Math.min(12, Math.max(1, Number(weeks) || 4))
@@ -294,138 +360,50 @@ export async function getMemberAttendanceStats({ weeks = 4 } = {}) {
   const cutoff = addCalendarDays(today, -(w * 7 - 1))
 
   await ensureAttendanceCollection()
-  const [snapshots, liveRsvps, activities, attendanceDocs] = await Promise.all([
-    fetchAll(SNAPSHOTS).catch(() => []),
-    fetchAll(RSVPS).catch(() => []),
-    cloudActivities.listActivities(),
+  const [attendanceDocs, members, activities] = await Promise.all([
     fetchAll(ATTENDANCE).catch(() => []),
+    cloudMembers.listMembers({ sort: 'characterName', order: 'asc' }),
+    cloudActivities.listActivities(),
   ])
   const activityMap = new Map(activities.map((a) => [String(a.id), a]))
-
-  /** @type {{ activityId:string, title:string, dateKey:string, memberId:string, characterName:string, pathway:string, status:string }[]} */
-  const slots = []
-
-  for (const snap of snapshots) {
-    const dateKey = String(snap.occurrenceDateKey || '')
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || dateKey < cutoff) continue
-    const aid = String(snap.activityId || '')
-    const title = activityMap.get(aid)?.title || aid
-    for (const row of snap.rows || []) {
-      if (!RSVP_STATUSES.has(row.status)) continue
-      const mid = String(row.memberId || '')
-      if (!mid) continue
-      slots.push({
-        activityId: aid,
-        title,
-        dateKey,
-        memberId: mid,
-        characterName: row.characterName || '',
-        pathway: row.pathway || '',
-        status: row.status,
-      })
-    }
-  }
-
-  const liveByActivity = new Map()
-  for (const row of liveRsvps) {
-    if (!RSVP_STATUSES.has(row.status)) continue
-    const aid = String(row.activityId || '')
-    if (!liveByActivity.has(aid)) liveByActivity.set(aid, [])
-    liveByActivity.get(aid).push(row)
-  }
-
-  for (const [aid, rows] of liveByActivity) {
-    const act = activityMap.get(aid)
-    if (!act) continue
-    const occ = resolveOccurrence(act)
-    const dateKey = occ?.dateKey ? String(occ.dateKey) : ''
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || dateKey < cutoff) continue
-    // 若该场次已有快照，跳过 live，避免重复
-    if (
-      snapshots.some(
-        (s) =>
-          String(s.id) === `${aid}__${dateKey}` ||
-          (String(s.activityId) === aid && String(s.occurrenceDateKey) === dateKey),
-      )
-    ) {
-      continue
-    }
-    const title = act.title || aid
-    for (const row of rows) {
-      const mid = String(row.memberId || '')
-      if (!mid) continue
-      slots.push({
-        activityId: aid,
-        title,
-        dateKey,
-        memberId: mid,
-        characterName: row.characterName || '',
-        pathway: '',
-        status: row.status,
-      })
-    }
-  }
-
   const byMember = new Map()
-  for (const s of slots) {
-    const m = ensureMemberBucket(byMember, s.memberId, s.characterName, s.pathway)
-    if (s.characterName && !m.characterName) m.characterName = s.characterName
-    if (s.pathway && !m.pathway) m.pathway = s.pathway
-    if (RSVP_STATUSES.has(s.status)) {
-      m[s.status] += 1
-      m.total += 1
-    }
-    m.recent.push({
-      activityId: s.activityId,
-      title: s.title,
-      dateKey: s.dateKey,
-      status: s.status,
-      statusLabel: s.status === 'going' ? '参加' : s.status === 'maybe' ? '待定' : '请假',
-    })
+  for (const m of members) {
+    ensureMemberBucket(byMember, String(m.id), m.characterName || '', m.pathway || '')
   }
 
-  // 已保存实到（含未报名补录）
   for (const doc of attendanceDocs) {
+    if (!isV2AttendanceDoc(doc)) continue
     const dateKey = String(doc.occurrenceDateKey || '')
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || dateKey < cutoff) continue
     const aid = String(doc.activityId || '')
     const title = activityMap.get(aid)?.title || aid
-    const ids = Array.isArray(doc.presentMemberIds) ? doc.presentMemberIds : []
-    for (const rawId of ids) {
-      const mid = String(rawId || '')
-      if (!mid) continue
+    for (const row of doc.marks) {
+      const mid = String(row.memberId || '')
+      const status = String(row.status || '')
+      if (!mid || !byMember.has(mid) || !SAVED_MARKS.has(status)) continue
       const m = ensureMemberBucket(byMember, mid)
-      m.present += 1
+      m[status] += 1
       m.recent.push({
         activityId: aid,
         title,
         dateKey,
-        status: 'present',
-        statusLabel: '实到',
+        status,
+        statusLabel: markLabel(status),
       })
     }
   }
 
-  // 补全角色名/途径
-  const members = await cloudMembers.listMembers({ sort: 'characterName', order: 'asc' })
-  const brief = new Map(members.map((m) => [String(m.id), m]))
-
-  const list = [...byMember.values()].map((m) => {
-    const b = brief.get(m.memberId)
-    const characterName = b?.characterName || m.characterName || m.memberId
-    const pathway = b?.pathway || m.pathway || ''
-    const intentionRate = m.total > 0 ? Math.round((m.going / m.total) * 100) : null
-    m.recent.sort((a, b) => String(b.dateKey).localeCompare(String(a.dateKey)))
+  const list = members.map((b) => {
+    const mid = String(b.id)
+    const m = ensureMemberBucket(byMember, mid, b.characterName || '', b.pathway || '')
+    m.recent.sort((a, b2) => String(b2.dateKey).localeCompare(String(a.dateKey)))
     return {
-      memberId: m.memberId,
-      characterName,
-      pathway,
-      going: m.going,
-      maybe: m.maybe,
-      decline: m.decline,
+      memberId: mid,
+      characterName: b.characterName || m.characterName || mid,
+      pathway: b.pathway || m.pathway || '',
       present: m.present,
-      total: m.total,
-      intentionRate,
+      leave: m.leave,
+      absent: m.absent,
       recent: m.recent.slice(0, 20),
     }
   })
@@ -436,6 +414,25 @@ export async function getMemberAttendanceStats({ weeks = 4 } = {}) {
     weeks: w,
     cutoffDateKey: cutoff,
     todayDateKey: today,
+    totalCount: list.length,
     members: list,
   }
+}
+
+/** 清空全部点名文档（含旧二态），按新规则重记前调用 */
+export async function clearAllAttendanceDocs() {
+  await ensureAttendanceCollection()
+  const docs = await fetchAll(ATTENDANCE)
+  let removed = 0
+  for (const doc of docs) {
+    const id = String(doc.id || '')
+    if (!id) continue
+    try {
+      await getDb().collection(ATTENDANCE).doc(id).remove()
+      removed += 1
+    } catch (e) {
+      console.warn('[cloudAttendance] remove', id, e?.message || e)
+    }
+  }
+  return { removed, total: docs.length }
 }
