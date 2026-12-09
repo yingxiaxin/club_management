@@ -177,9 +177,16 @@ export async function updateMember(id, payload) {
   if (body.characterName !== undefined) {
     const name = String(body.characterName ?? '').trim()
     if (!name) throw err('角色名必填', 400)
-    // 唯一索引含已移出；改名不可撞上任意同名文档
+    // 唯一索引含已移出：在职撞名仍拒；仅撞「已移出」时让出名字（OCR 错名纠正常见）
     const other = await findAnyByName(name)
-    if (other && other.id !== id) throw err('角色名已存在', 409)
+    if (other && other.id !== id) {
+      if (other.status === 'active') throw err('角色名已存在', 409)
+      const freed = `${name}__left__${String(other.id).slice(-6)}`
+      await getDb()
+        .collection(COLLECTION)
+        .doc(String(other.id))
+        .update({ characterName: freed, updatedAt: new Date().toISOString() })
+    }
     patch.characterName = name
   }
   for (const key of ['level', 'powerScore', 'fashionScore']) {
