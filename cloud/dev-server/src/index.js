@@ -33,6 +33,7 @@ import * as cloudGallery from './cloudGallery.js'
 import * as cloudUsers from './cloudUsers.js'
 import * as cloudBoard from './cloudBoard.js'
 import * as cloudAttendance from './cloudAttendance.js'
+import * as cloudAttendanceMail from './cloudAttendanceMail.js'
 import { recognizeMemberScreenshots } from './ocr/recognize.js'
 import { recognizePartyScreenshots } from './ocr/partyRecognize.js'
 import { humanizeNetworkError, isTransientNetworkError, withRetries } from './ocr/netError.js'
@@ -144,10 +145,13 @@ function rateLimitAuth(req, res, next) {
   const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '')
     .split(',')[0]
     .trim()
-  const key = `${ip}|${req.path}`
+  // 挂在 /api/auth 下时 path 形如 /qr/:ticketId；轮询每 2s 一次，勿按 ticket 分桶否则约 1 分钟就 429
+  const isQrPoll = req.method === 'GET' && /^\/qr\/[^/]+$/.test(req.path)
+  const routeKey = isQrPoll ? '/qr/:ticketId' : req.path
+  const max = isQrPoll ? 120 : 30
+  const key = `${ip}|${routeKey}`
   const now = Date.now()
   const windowMs = 60_000
-  const max = 30
   let bucket = authHits.get(key)
   if (!bucket || now - bucket.start > windowMs) {
     bucket = { start: now, count: 0 }
@@ -737,6 +741,44 @@ app.put('/api/activities/:id/attendance', requireAdmin, async (req, res) => {
   } catch (err) {
     console.error('[PUT /api/activities/:id/attendance]', err.message)
     res.status(err.status || 500).json({ ok: false, message: err.message || '保存实到失败' })
+  }
+})
+
+/** 出勤点名 · 邮件收件人与 SMTP 状态 */
+app.get('/api/ops/attendance-mail', requireAdmin, async (_req, res) => {
+  try {
+    if (!requireCloudActivities(res)) return
+    const data = await cloudAttendanceMail.getAttendanceMailSettings()
+    res.json({ ok: true, data })
+  } catch (err) {
+    console.error('[GET /api/ops/attendance-mail]', err.message)
+    res.status(err.status || 500).json({ ok: false, message: err.message || '加载邮箱配置失败' })
+  }
+})
+
+app.put('/api/ops/attendance-mail/recipients', requireAdmin, async (req, res) => {
+  try {
+    if (!requireCloudActivities(res)) return
+    const data = await cloudAttendanceMail.putAttendanceMailSettings(
+      req.body || {},
+      req.user?.username || req.user?.displayName || '',
+    )
+    res.json({ ok: true, data })
+  } catch (err) {
+    console.error('[PUT /api/ops/attendance-mail/recipients]', err.message)
+    res.status(err.status || 500).json({ ok: false, message: err.message || '保存收件配置失败' })
+  }
+})
+
+/** 点名抽屉：把当前名单 CSV 发到已配置邮箱 */
+app.post('/api/ops/attendance-mail/send', requireAdmin, async (req, res) => {
+  try {
+    if (!requireCloudActivities(res)) return
+    const data = await cloudAttendanceMail.sendAttendanceRosterMail(req.body || {})
+    res.json({ ok: true, data })
+  } catch (err) {
+    console.error('[POST /api/ops/attendance-mail/send]', err.message)
+    res.status(err.status || 500).json({ ok: false, message: err.message || '发送失败' })
   }
 })
 

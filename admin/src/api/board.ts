@@ -178,3 +178,58 @@ export function saveAttendance(
 export function fetchMemberStats(weeks = 4) {
   return unwrap<MemberStatsPayload>(http.get('/api/ops/board/member-stats', { params: { weeks } }))
 }
+
+export type MailRecipient = {
+  email: string
+  remark?: string
+}
+
+export type AttendanceMailSettings = {
+  recipients: MailRecipient[]
+  /** 邮件标题方括号内前缀，默认「点名」 */
+  subjectPrefix: string
+  smtp: {
+    configured: boolean
+    host: string
+    port: number | null
+    from: string
+    userMasked: string
+  }
+  maxRecipients: number
+}
+
+export function fetchAttendanceMailSettings() {
+  return unwrap<AttendanceMailSettings>(http.get('/api/ops/attendance-mail'))
+}
+
+export function saveAttendanceMailRecipients(
+  recipients: MailRecipient[],
+  subjectPrefix?: string,
+) {
+  return unwrap<AttendanceMailSettings>(
+    http.put('/api/ops/attendance-mail/recipients', {
+      recipients,
+      ...(subjectPrefix !== undefined ? { subjectPrefix } : {}),
+    }),
+  )
+}
+
+export function sendAttendanceMail(body: {
+  activityTitle: string
+  dateKey: string
+  rows: {
+    characterName?: string
+    pathway?: string
+    rsvpLabel?: string
+    markLabel?: string
+    mark?: string
+  }[]
+  note?: string
+}) {
+  return unwrap<{
+    sentTo: string[]
+    recipientCount: number
+    filename: string
+    messageId: string
+  }>(http.post('/api/ops/attendance-mail/send', body))
+}

@@ -122,6 +122,26 @@ function normalizeOffsets(raw, fallback = [10]) {
   return nums.length ? nums : fallback.slice()
 }
 
+function normalizeMailRecipients(raw) {
+  if (!Array.isArray(raw)) return []
+  const out = []
+  const seen = new Set()
+  for (const row of raw) {
+    const email = String(row?.email || '')
+      .trim()
+      .toLowerCase()
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/i.test(email)) continue
+    if (seen.has(email)) continue
+    seen.add(email)
+    out.push({
+      email,
+      remark: String(row?.remark || '').trim().slice(0, 40),
+    })
+    if (out.length >= 20) break
+  }
+  return out
+}
+
 function defaults() {
   return {
     id: DOC_ID,
@@ -132,6 +152,10 @@ function defaults() {
     subscribeTemplateId: '',
     subscribeMiniprogramState: 'developer',
     galleryStorageQuotaBytes: null,
+    /** 出勤点名邮件收件人：[{ email, remark }] */
+    attendanceMailRecipients: [],
+    /** 邮件标题方括号内前缀，如「云雾俱乐部考勤点名」→ `[云雾俱乐部考勤点名] 活动 · 场次` */
+    attendanceMailSubjectPrefix: '点名',
     updatedAt: null,
     updatedBy: null,
   }
@@ -154,7 +178,17 @@ function toClient(doc) {
       : 'developer',
     galleryStorageQuotaBytes:
       Number.isFinite(quota) && quota > 0 ? Math.floor(quota) : null,
+    attendanceMailRecipients: normalizeMailRecipients(rest.attendanceMailRecipients),
+    attendanceMailSubjectPrefix: normalizeMailSubjectPrefix(rest.attendanceMailSubjectPrefix),
   }
+}
+
+function normalizeMailSubjectPrefix(raw) {
+  const s = String(raw ?? '')
+    .trim()
+    .replace(/^\[|\]$/g, '')
+    .slice(0, 40)
+  return s || '点名'
 }
 
 /** 原始文档；不存在返回 null（勿与 defaults 混淆） */
@@ -217,6 +251,14 @@ export async function updateClubProfile(payload = {}, updatedBy = 'admin') {
       }
       patch.galleryStorageQuotaBytes = n
     }
+  }
+  if (payload.attendanceMailRecipients !== undefined) {
+    patch.attendanceMailRecipients = normalizeMailRecipients(payload.attendanceMailRecipients)
+  }
+  if (payload.attendanceMailSubjectPrefix !== undefined) {
+    patch.attendanceMailSubjectPrefix = normalizeMailSubjectPrefix(
+      payload.attendanceMailSubjectPrefix,
+    )
   }
 
   const next = { ...current, ...patch }

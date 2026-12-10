@@ -1,23 +1,30 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { UploadFile, UploadFiles, UploadRawFile, UploadUserFile } from 'element-plus'
+import { Download, Message, Picture, Search } from '@element-plus/icons-vue'
 import {
   fetchAttendance,
+  fetchAttendanceMailSettings,
   fetchMemberStats,
   fetchTodayBoard,
   fetchWeekBoard,
   saveAttendance,
+  saveAttendanceMailRecipients,
+  sendAttendanceMail,
   type AttendanceMark,
   type AttendancePayload,
   type AttendancePerson,
+  type AttendanceMailSettings,
   type BoardActivity,
   type BoardMeta,
+  type MailRecipient,
   type MemberStatRecent,
   type MemberStatRow,
   type RsvpCounts,
 } from '@/api/board'
 import { parsePartyOcrImages, type PartyOcrMatch } from '@/api/ocr'
+import { nameFuzzyMatch } from '@/utils/nameSearch'
 import { pathwayRowClassName, pathwayTagClass, resolvePathwayKey } from '@/utils/pathway'
 
 const MARK_OPTIONS_FULL: { value: AttendanceMark; label: string }[] = [
@@ -28,7 +35,7 @@ const MARK_OPTIONS_FULL: { value: AttendanceMark; label: string }[] = [
 ]
 const MARK_OPTIONS_SAVED = MARK_OPTIONS_FULL.filter((o) => o.value !== 'pending')
 
-const tab = ref<'today' | 'week' | 'members'>('today')
+const tab = ref<'today' | 'week' | 'members' | 'mail'>('today')
 const loading = ref(false)
 const meta = ref<BoardMeta | null>(null)
 const today = ref<BoardActivity[]>([])
@@ -41,6 +48,31 @@ const memberCutoff = ref('')
 const detailMember = ref<MemberStatRow | null>(null)
 const memberDrawerOpen = ref(false)
 
+const mailLoading = ref(false)
+const mailSaving = ref(false)
+const mailSending = ref(false)
+const mailSettings = ref<AttendanceMailSettings | null>(null)
+const mailDraft = ref<MailRecipient[]>([])
+const mailSubjectPrefix = ref('点名')
+const mailNewEmail = ref('')
+const mailNewRemark = ref('')
+
+const mailListDirty = computed(() => {
+  const savedPrefix = String(mailSettings.value?.subjectPrefix || '点名').trim()
+  if (mailSubjectPrefix.value.trim() !== savedPrefix) return true
+  const saved = mailSettings.value?.recipients || []
+  if (saved.length !== mailDraft.value.length) return true
+  const key = (r: MailRecipient) => `${r.email}\0${r.remark || ''}`
+  const a = saved.map(key).sort().join('|')
+  const b = mailDraft.value.map(key).sort().join('|')
+  return a !== b
+})
+
+const mailSubjectPreview = computed(() => {
+  const prefix = mailSubjectPrefix.value.trim() || '点名'
+  return `[${prefix}] 活动名称 · 场次日`
+})
+
 const drawerOpen = ref(false)
 const detailLoading = ref(false)
 const saving = ref(false)
@@ -49,6 +81,10 @@ const attendance = ref<AttendancePayload | null>(null)
 const roster = ref<AttendancePerson[]>([])
 const baselineMarks = ref<Record<string, AttendanceMark>>({})
 const markFilter = ref<'all' | AttendanceMark>('all')
+/** 点名抽屉：按角色名模糊搜索 */
+const nameQuery = ref('')
+/** 当前滚动定位到的命中成员 */
+const highlightedMemberId = ref('')
 const detailTitle = ref('')
 const detailDateKey = ref<string | null>(null)
 const detailActivityId = ref('')
@@ -133,6 +169,40 @@ const filteredRoster = computed(() => {
   return sortRosterByPathway(list)
 })
 
+const nameHitIds = computed(() => {
+  const q = nameQuery.value.trim()
+  const set = new Set<string>()
+  if (!q) return set
+  for (const p of roster.value) {
+    if (nameFuzzyMatch(p.characterName || '', q)) set.add(String(p.memberId))
+  }
+  return set
+})
+
+const nameHitCount = computed(() => nameHitIds.value.size)
+
+/** 当前筛选下的命中顺序（途径排序）；用于回车轮换 */
+const nameHitOrder = computed(() => {
+  if (!nameHitCount.value) return [] as string[]
+  const ordered: string[] = []
+  const seen = new Set<string>()
+  for (const p of filteredRoster.value) {
+    const id = String(p.memberId || '')
+    if (!id || seen.has(id) || !nameHitIds.value.has(id)) continue
+    seen.add(id)
+    ordered.push(id)
+  }
+  if (ordered.length < nameHitCount.value) {
+    for (const p of sortRosterByPathway(roster.value)) {
+      const id = String(p.memberId || '')
+      if (!id || seen.has(id) || !nameHitIds.value.has(id)) continue
+      seen.add(id)
+      ordered.push(id)
+    }
+  }
+  return ordered
+})
+
 const marksDirty = computed(() => {
   if (!attendance.value?.canEdit) return false
   for (const p of roster.value) {
@@ -144,6 +214,64 @@ const marksDirty = computed(() => {
 })
 
 const pendingPeople = computed(() => roster.value.filter((p) => p.mark === 'pending'))
+
+function isNameHit(memberId?: string) {
+  const id = String(memberId || '')
+  return Boolean(id && nameHitIds.value.has(id))
+}
+
+function rosterCardClass(p: AttendancePerson) {
+  const q = nameQuery.value.trim()
+  const id = String(p.memberId || '')
+  const pathway = rosterPathwayClass(p.pathway)
+  return [
+    pathway,
+    {
+      'roster-hit': Boolean(q && isNameHit(id)),
+      'roster-hit-primary': Boolean(q && highlightedMemberId.value === id),
+      'roster-dim': Boolean(q && !isNameHit(id)),
+    },
+  ]
+}
+
+async function scrollToNameHit(memberId: string) {
+  highlightedMemberId.value = memberId
+  await nextTick()
+  const el = document.getElementById(`roster-${memberId}`)
+  el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
+async function locateNameHits(opts: { cycle?: boolean } = {}) {
+  const q = nameQuery.value.trim()
+  if (!q) {
+    highlightedMemberId.value = ''
+    return
+  }
+  if (!nameHitCount.value) {
+    highlightedMemberId.value = ''
+    return
+  }
+  const inFilter = filteredRoster.value.some((p) => isNameHit(p.memberId))
+  if (!inFilter && markFilter.value !== 'all') {
+    markFilter.value = 'all'
+    await nextTick()
+  }
+  const hits = nameHitOrder.value
+  if (!hits.length) {
+    highlightedMemberId.value = ''
+    return
+  }
+  let target = hits[0]
+  if (opts.cycle && highlightedMemberId.value) {
+    const idx = hits.indexOf(highlightedMemberId.value)
+    target = idx >= 0 ? hits[(idx + 1) % hits.length] : hits[0]
+  }
+  await scrollToNameHit(target)
+}
+
+watch(nameQuery, () => {
+  void locateNameHits({ cycle: false })
+})
 
 function rsvpLine(c: RsvpCounts) {
   return `参加 ${c.going} · 待定 ${c.maybe} · 请假 ${c.decline}`
@@ -184,6 +312,68 @@ function setMark(person: AttendancePerson, mark: AttendanceMark) {
   person.mark = mark
   person.markLabel = markLabelOf(mark)
   person.fromAuto = false
+}
+
+/** 已保存场次不允许 pending：待定意向按请假落三态 */
+function resolveBulkMark(mark: AttendanceMark): AttendanceMark {
+  if (attendance.value?.saved && mark === 'pending') return 'leave'
+  return mark
+}
+
+async function applyBulkMark(mark: AttendanceMark) {
+  if (!attendance.value?.canEdit) return
+  const label = markLabelOf(mark)
+  try {
+    await ElMessageBox.confirm(
+      `将全员（${roster.value.length} 人）标为「${label}」？可再逐人微调后保存。`,
+      '批量点名',
+      {
+        type: 'warning',
+        confirmButtonText: `全员${label}`,
+        cancelButtonText: '取消',
+      },
+    )
+  } catch {
+    return
+  }
+  const next = resolveBulkMark(mark)
+  for (const p of roster.value) setMark(p, next)
+  markFilter.value = 'all'
+  ElMessage.success(`已全员标为${markLabelOf(next)}`)
+}
+
+async function resetMarksByIntent() {
+  if (!attendance.value?.canEdit) return
+  try {
+    await ElMessageBox.confirm(
+      `按每人 RSVP 意向重置点名（参加→出勤、请假→请假、待定→${
+        attendance.value.saved ? '请假' : '待定'
+      }、未填→缺勤）？当前勾选会被覆盖。`,
+      '按意向重置',
+      {
+        type: 'warning',
+        confirmButtonText: '重置',
+        cancelButtonText: '取消',
+      },
+    )
+  } catch {
+    return
+  }
+  for (const p of roster.value) {
+    if (!p.memberId) continue
+    const next = resolveBulkMark(p.suggestedMark || 'absent')
+    p.mark = next
+    p.markLabel = markLabelOf(next)
+    p.fromAuto = true
+  }
+  markFilter.value = 'all'
+  ElMessage.success('已按 RSVP 意向重置')
+}
+
+function onBulkCommand(cmd: string | number) {
+  if (cmd === 'present') void applyBulkMark('present')
+  else if (cmd === 'absent') void applyBulkMark('absent')
+  else if (cmd === 'reset') void resetMarksByIntent()
 }
 
 function openPartyOcr() {
@@ -345,21 +535,95 @@ async function loadMembers() {
   }
 }
 
+async function loadMailSettings() {
+  mailLoading.value = true
+  try {
+    const data = await fetchAttendanceMailSettings()
+    mailSettings.value = data
+    mailSubjectPrefix.value = data.subjectPrefix || '点名'
+    mailDraft.value = (data.recipients || []).map((r) => ({
+      email: r.email,
+      remark: r.remark || '',
+    }))
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '加载邮箱配置失败')
+  } finally {
+    mailLoading.value = false
+  }
+}
+
+function addMailRecipient() {
+  const email = mailNewEmail.value.trim().toLowerCase()
+  if (!email) {
+    ElMessage.warning('请填写邮箱')
+    return
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/i.test(email)) {
+    ElMessage.warning('邮箱格式不正确')
+    return
+  }
+  if (mailDraft.value.some((r) => r.email === email)) {
+    ElMessage.warning('该邮箱已在列表中')
+    return
+  }
+  const max = mailSettings.value?.maxRecipients || 20
+  if (mailDraft.value.length >= max) {
+    ElMessage.warning(`最多 ${max} 个收件人`)
+    return
+  }
+  mailDraft.value.push({
+    email,
+    remark: mailNewRemark.value.trim().slice(0, 40),
+  })
+  mailNewEmail.value = ''
+  mailNewRemark.value = ''
+}
+
+function removeMailRecipient(email: string) {
+  mailDraft.value = mailDraft.value.filter((r) => r.email !== email)
+}
+
+async function saveMailRecipients() {
+  mailSaving.value = true
+  try {
+    const data = await saveAttendanceMailRecipients(
+      mailDraft.value,
+      mailSubjectPrefix.value,
+    )
+    mailSettings.value = data
+    mailSubjectPrefix.value = data.subjectPrefix || '点名'
+    mailDraft.value = (data.recipients || []).map((r) => ({
+      email: r.email,
+      remark: r.remark || '',
+    }))
+    ElMessage.success('配置已保存（含标题前缀）')
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '保存失败')
+  } finally {
+    mailSaving.value = false
+  }
+}
+
 async function refresh() {
   if (tab.value === 'members') await loadMembers()
+  else if (tab.value === 'mail') await loadMailSettings()
   else await load()
 }
 
-const refreshLoading = computed(() =>
-  tab.value === 'members' ? memberLoading.value : loading.value,
-)
+const refreshLoading = computed(() => {
+  if (tab.value === 'members') return memberLoading.value
+  if (tab.value === 'mail') return mailLoading.value
+  return loading.value
+})
 
 const drawerTitle = computed(() => {
   const name = detailTitle.value || attendance.value?.title || '本场点名'
   const dk = detailDateKey.value || attendance.value?.occurrenceDateKey || ''
-  if (!dk) return name
-  const saved = attendance.value?.saved ? ' · 已保存' : ''
-  return `${name} · 场次 ${dk}${saved}`
+  const statusParts = [attendance.value?.saved ? '已保存' : '未点名']
+  if (marksDirty.value) statusParts.push('未保存')
+  const status = statusParts.join(' · ')
+  if (!dk) return `${name} / ${status}`
+  return `${name} · 场次 ${dk} / ${status}`
 })
 
 const rsvpMaybeCount = computed(
@@ -369,14 +633,60 @@ const rsvpDeclineCount = computed(
   () => attendance.value?.people.filter((p) => p.status === 'decline').length || 0,
 )
 
-async function openDetail(row: BoardActivity) {
-  detailTitle.value = row.title
-  detailDateKey.value = row.occurrenceDateKey
-  detailActivityId.value = row.id
+function resetDrawerEditorState() {
   attendance.value = null
   roster.value = []
   baselineMarks.value = {}
   markFilter.value = 'all'
+  nameQuery.value = ''
+  highlightedMemberId.value = ''
+}
+
+async function confirmDiscardIfDirty(message: string) {
+  if (!marksDirty.value) return true
+  try {
+    await ElMessageBox.confirm(message, '未保存的点名', {
+      type: 'warning',
+      confirmButtonText: '放弃修改并关闭',
+      cancelButtonText: '继续点名',
+      distinguishCancelAndClose: true,
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
+function onDrawerBeforeClose(done: (cancel?: boolean) => void) {
+  void (async () => {
+    const ok = await confirmDiscardIfDirty(
+      '有未保存的点名改动，关闭抽屉将丢失本次勾选。确定关闭吗？',
+    )
+    if (!ok) {
+      done(true)
+      return
+    }
+    resetDrawerEditorState()
+    done()
+  })()
+}
+
+async function openDetail(row: BoardActivity) {
+  if (drawerOpen.value) {
+    const same =
+      detailActivityId.value === row.id &&
+      detailDateKey.value === (row.occurrenceDateKey || null)
+    if (same) return
+    const ok = await confirmDiscardIfDirty(
+      '当前场次有未保存的点名改动，切换场次将丢失。确定切换吗？',
+    )
+    if (!ok) return
+  }
+
+  detailTitle.value = row.title
+  detailDateKey.value = row.occurrenceDateKey
+  detailActivityId.value = row.id
+  resetDrawerEditorState()
   drawerOpen.value = true
   detailLoading.value = true
   try {
@@ -468,6 +778,65 @@ async function onExportRoster() {
   }
 }
 
+const canSendRosterMail = computed(() => {
+  if (!attendance.value) return false
+  if (!roster.value.length) return false
+  if (!attendance.value.saved) return false
+  if (marksDirty.value) return false
+  return true
+})
+
+const sendRosterMailDisabledReason = computed(() => {
+  if (!attendance.value) return '暂无点名数据'
+  if (!roster.value.length) return '名单为空，无法发送'
+  if (!attendance.value.saved) return '未点名（未入库），请先保存后再发送'
+  if (marksDirty.value) return '有未保存改动，请先保存后再发送'
+  return '发送邮件'
+})
+
+async function onSendRosterMail() {
+  if (!attendance.value) return
+  if (!canSendRosterMail.value) {
+    ElMessage.warning(sendRosterMailDisabledReason.value)
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      '将把已保存的点名表 CSV 发送到「考勤结果收件配置」中的全部收件人。确认发送？',
+      '发送邮件',
+      {
+        type: 'info',
+        confirmButtonText: '发送',
+        cancelButtonText: '取消',
+      },
+    )
+  } catch {
+    return
+  }
+
+  mailSending.value = true
+  try {
+    const dateKey = detailDateKey.value || attendance.value.occurrenceDateKey || ''
+    const activityTitle = detailTitle.value || attendance.value.title || ''
+    const data = await sendAttendanceMail({
+      activityTitle,
+      dateKey,
+      rows: roster.value.map((p) => ({
+        characterName: p.characterName || '',
+        pathway: p.pathway || '',
+        rsvpLabel: p.statusLabel || '未报名',
+        markLabel: markLabelOf(p.mark),
+        mark: p.mark,
+      })),
+    })
+    ElMessage.success(`已发送至 ${data.recipientCount} 个邮箱`)
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '发送失败')
+  } finally {
+    mailSending.value = false
+  }
+}
+
 async function onSaveAttendance() {
   if (!detailActivityId.value || !attendance.value?.canEdit) return
   if (pendingPeople.value.length) {
@@ -501,11 +870,9 @@ async function onSaveAttendance() {
       dateKey: detailDateKey.value || attendance.value.occurrenceDateKey,
     })
     ElMessage.success('点名已保存')
-    attendance.value = data
-    roster.value = sortRosterByPathway((data.people || []).map((p) => ({ ...p })))
-    snapshotBaseline(roster.value)
-    markFilter.value = 'all'
     await load()
+    resetDrawerEditorState()
+    drawerOpen.value = false
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : '保存失败')
   } finally {
@@ -530,6 +897,9 @@ watch(tab, (name) => {
   if (name === 'members' && !memberRows.value.length && !memberLoading.value) {
     loadMembers()
   }
+  if (name === 'mail' && !mailSettings.value && !mailLoading.value) {
+    loadMailSettings()
+  }
 })
 
 onMounted(load)
@@ -552,7 +922,7 @@ onMounted(load)
     <el-tabs v-model="tab" class="tabs">
       <el-tab-pane label="今日一屏" name="today">
         <div class="pane-scroll">
-          <div v-if="!today.length" class="empty">今日暂无本场活动</div>
+          <div v-if="!today.length" class="empty">今日暂无活动</div>
           <div v-else class="cards">
             <button
               v-for="row in today"
@@ -563,9 +933,18 @@ onMounted(load)
             >
               <div class="card-top">
                 <span class="card-title">{{ row.title }}</span>
-                <el-tag size="small" :type="phaseTagType(row)" effect="plain">
-                  {{ row.occurrencePhaseLabel || row.statusLabel || '—' }}
-                </el-tag>
+                <div class="card-tags">
+                  <el-tag size="small" :type="phaseTagType(row)" effect="plain">
+                    {{ row.occurrencePhaseLabel || row.statusLabel || '—' }}
+                  </el-tag>
+                  <el-tag
+                    v-if="row.attendance?.saved"
+                    size="small"
+                    type="success"
+                    effect="plain"
+                  >已完成</el-tag>
+                  <el-tag v-else size="small" type="danger" effect="plain">未点名</el-tag>
+                </div>
               </div>
               <div class="card-time">{{ row.startText || '时间待定' }}</div>
               <div class="card-rsvp">{{ rsvpLine(row.rsvpCounts) }}</div>
@@ -594,32 +973,43 @@ onMounted(load)
             empty-text="本周暂无活动"
             @row-click="openDetail"
           >
-            <el-table-column label="日期" width="120">
+            <el-table-column label="日期" min-width="1" show-overflow-tooltip>
               <template #default="{ row }">
                 {{ row.occurrenceDateKey || '—' }}
               </template>
             </el-table-column>
-            <el-table-column prop="title" label="活动" min-width="160" show-overflow-tooltip />
-            <el-table-column label="本场时间" min-width="140" show-overflow-tooltip>
+            <el-table-column prop="title" label="活动" min-width="1" show-overflow-tooltip />
+            <el-table-column label="本场时间" min-width="1" show-overflow-tooltip>
               <template #default="{ row }">{{ row.startText || '—' }}</template>
             </el-table-column>
-            <el-table-column label="阶段" width="100">
+            <el-table-column label="阶段" min-width="1" align="center">
               <template #default="{ row }">
                 <el-tag size="small" :type="phaseTagType(row)" effect="plain">
                   {{ row.occurrencePhaseLabel || row.statusLabel || '—' }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="参加" width="64" align="center">
+            <el-table-column label="点名" min-width="1" align="center">
+              <template #default="{ row }">
+                <el-tag
+                  v-if="row.attendance?.saved"
+                  size="small"
+                  type="success"
+                  effect="plain"
+                >已完成</el-tag>
+                <el-tag v-else size="small" type="danger" effect="plain">未点名</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="参加" min-width="1" align="center">
               <template #default="{ row }">{{ row.rsvpCounts.going }}</template>
             </el-table-column>
-            <el-table-column label="待定" width="64" align="center">
+            <el-table-column label="待定" min-width="1" align="center">
               <template #default="{ row }">{{ row.rsvpCounts.maybe }}</template>
             </el-table-column>
-            <el-table-column label="请假" width="64" align="center">
+            <el-table-column label="请假" min-width="1" align="center">
               <template #default="{ row }">{{ row.rsvpCounts.decline }}</template>
             </el-table-column>
-            <el-table-column label="出勤" width="88" align="center">
+            <el-table-column label="出勤" min-width="1" align="center">
               <template #default="{ row }">
                 <template v-if="row.attendance?.saved">{{ row.attendance.presentCount }}</template>
                 <span v-else class="muted">—</span>
@@ -673,9 +1063,113 @@ onMounted(load)
           </div>
         </div>
       </el-tab-pane>
+
+      <el-tab-pane label="考勤结果收件配置" name="mail">
+        <div v-loading="mailLoading" class="mail-pane">
+          <div class="mail-smtp">
+            <div class="mail-smtp-status">
+              <template v-if="mailSettings?.smtp?.configured">
+                <el-tag type="success" effect="plain" size="small">SMTP 已配置</el-tag>
+                <span class="muted">
+                  发件 {{ mailSettings.smtp.from || mailSettings.smtp.userMasked }}
+                  / {{ mailSettings.smtp.host }}:{{ mailSettings.smtp.port }}
+                </span>
+              </template>
+              <template v-else>
+                <el-tag type="danger" effect="plain" size="small">SMTP 未配置</el-tag>
+                <span class="muted">
+                  请在云主机 / 本机
+                  <code>cloud/dev-server/.env</code>
+                  填写 SMTP_HOST、SMTP_USER、SMTP_PASS、SMTP_FROM 后重启 Node（QQ 邮：smtp.qq.com:465 + 授权码）
+                </span>
+              </template>
+            </div>
+            <p class="mail-smtp-extra muted">
+              收件人与标题前缀保存在云库；点名抽屉「发送邮件」会把已保存点名 CSV 发给下列全部地址。最多
+              {{ mailSettings?.maxRecipients || 20 }} 个。修改前缀或添加收件人后都可点击「保存配置」写入云库，刷新后仍保留。
+            </p>
+          </div>
+
+          <div class="mail-prefix">
+            <label class="mail-prefix-label">邮件标题前缀</label>
+            <div class="mail-prefix-row">
+              <el-input
+                v-model="mailSubjectPrefix"
+                maxlength="40"
+                clearable
+                placeholder="如：云雾俱乐部考勤点名"
+                class="mail-prefix-input"
+              />
+              <span class="mail-prefix-preview-wrap">
+                <span class="mail-prefix-preview-label">预览</span>
+                <span class="mail-prefix-preview-arrow" aria-hidden="true">→</span>
+                <span class="mail-prefix-preview">{{ mailSubjectPreview }}</span>
+              </span>
+            </div>
+          </div>
+
+          <div class="mail-add-block">
+            <label class="mail-prefix-label">增加收件人</label>
+            <div class="mail-add">
+              <div class="mail-add-left">
+                <el-input
+                  v-model="mailNewEmail"
+                  placeholder="邮箱地址"
+                  clearable
+                  class="mail-add-email"
+                  @keyup.enter="addMailRecipient"
+                />
+                <el-input
+                  v-model="mailNewRemark"
+                  placeholder="备注（可选）"
+                  clearable
+                  class="mail-add-remark"
+                  @keyup.enter="addMailRecipient"
+                />
+                <el-button @click="addMailRecipient">添加</el-button>
+              </div>
+              <div class="mail-add-right">
+                <span class="muted mail-status">
+                  <template v-if="mailListDirty">未保存更改 · 前缀与收件人 {{ mailDraft.length }} 人</template>
+                  <template v-else>已保存 · {{ mailDraft.length }} 人</template>
+                </span>
+                <el-button type="primary" :loading="mailSaving" @click="saveMailRecipients">
+                  保存配置
+                </el-button>
+              </div>
+            </div>
+          </div>
+
+          <div class="table-wrap mail-table-wrap">
+            <el-table
+              :data="mailDraft"
+              stripe
+              empty-text="暂无收件人"
+              class="mail-table"
+              height="100%"
+              style="width: 100%"
+            >
+              <el-table-column label="邮箱" min-width="220" prop="email" show-overflow-tooltip />
+              <el-table-column label="备注" min-width="140" prop="remark" show-overflow-tooltip>
+                <template #default="{ row }">{{ row.remark || '—' }}</template>
+              </el-table-column>
+              <el-table-column label="操作" width="100" align="center">
+                <template #default="{ row }">
+                  <el-button link type="danger" @click="removeMailRecipient(row.email)">移除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+        </div>
+      </el-tab-pane>
     </el-tabs>
 
-    <el-drawer v-model="drawerOpen" :title="drawerTitle" size="920px">
+    <el-drawer
+      v-model="drawerOpen"
+      :title="drawerTitle"
+      size="920px"
+      :before-close="onDrawerBeforeClose"
+    >
       <div v-loading="detailLoading" class="drawer-body">
         <template v-if="attendance">
           <div class="drawer-sum">
@@ -683,7 +1177,10 @@ onMounted(load)
               RSVP 意向：参加 {{ attendance.goingCount }} · 待定 {{ rsvpMaybeCount }} · 请假
               {{ rsvpDeclineCount }}
             </p>
-            <p class="sum-line">
+            <p
+              class="sum-line"
+              :class="attendance.saved ? 'sum-att-saved' : 'sum-att-unsaved'"
+            >
               点名状态：名单 {{ roster.length }} 人 · 出勤 {{ liveMarkCounts.present }} · 请假
               {{ liveMarkCounts.leave }} · 缺勤 {{ liveMarkCounts.absent }}
               <template v-if="!attendance.saved || liveMarkCounts.pending > 0">
@@ -699,6 +1196,7 @@ onMounted(load)
             带「依意向」表示还没被你改过；点方形勾选切换后标记会消失。
             保存时每人只能是出勤 / 请假 / 缺勤，若还有「待定」会提示你先改完。
             左侧色条与行背景表示途径（与成员列表一致）。
+            有未保存改动时，点遮罩或关闭会二次确认，避免白点。
             <template v-if="!attendance.occurrenceEnded">
               活动进行中可先预点并保存；统计以场次结束后已保存的结果为准。
             </template>
@@ -707,22 +1205,85 @@ onMounted(load)
 
           <div class="drawer-sticky">
             <div class="drawer-actions">
-              <el-button
-                v-if="attendance.canEdit"
-                type="primary"
-                :loading="saving"
-                @click="onSaveAttendance"
-              >
-                保存点名
-              </el-button>
-              <el-button
-                v-if="attendance.canEdit"
-                :disabled="partyOcrParsing"
-                @click="openPartyOcr"
-              >
-                组队截图识别
-              </el-button>
-              <el-button :loading="exporting" @click="onExportRoster">导出点名表</el-button>
+              <div class="drawer-actions-left">
+                <el-button
+                  v-if="attendance.canEdit"
+                  type="primary"
+                  :loading="saving"
+                  @click="onSaveAttendance"
+                >
+                  保存
+                  <span v-if="marksDirty" class="dirty-dot" title="有未保存改动">未保存</span>
+                </el-button>
+                <el-dropdown
+                  v-if="attendance.canEdit"
+                  trigger="click"
+                  @command="onBulkCommand"
+                >
+                  <el-button>
+                    批量操作
+                    <span class="bulk-caret">▾</span>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="present">全员出勤</el-dropdown-item>
+                      <el-dropdown-item command="absent">全员缺勤</el-dropdown-item>
+                      <el-dropdown-item divided command="reset">按意向重置</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+                <el-button
+                  v-if="attendance.canEdit"
+                  :icon="Picture"
+                  :disabled="partyOcrParsing"
+                  title="组队截图识别出勤"
+                  @click="openPartyOcr"
+                >
+                  OCR识图
+                </el-button>
+                <el-button
+                  :icon="Download"
+                  :loading="exporting"
+                  title="导出点名表"
+                  @click="onExportRoster"
+                >
+                  导出
+                </el-button>
+                <el-button
+                  :icon="Message"
+                  :loading="mailSending"
+                  :disabled="!canSendRosterMail"
+                  :title="sendRosterMailDisabledReason"
+                  @click="onSendRosterMail"
+                >
+                  发送邮件
+                </el-button>
+              </div>
+              <div class="name-search">
+                <el-input
+                  v-model="nameQuery"
+                  clearable
+                  placeholder="角色名 / 拼音首字母"
+                  class="name-search-input"
+                  @keyup.enter="locateNameHits({ cycle: true })"
+                >
+                  <template #append>
+                    <el-button
+                      :icon="Search"
+                      title="搜索并定位（多命中时切换下一个）"
+                      aria-label="搜索并定位"
+                      @click="locateNameHits({ cycle: true })"
+                    />
+                  </template>
+                </el-input>
+                <span v-if="nameQuery.trim()" class="name-search-meta muted">
+                  <template v-if="nameHitCount > 1">
+                    命中 {{ nameHitCount }} 人 · 按回车滚动到下一个
+                  </template>
+                  <template v-else-if="nameHitCount === 1">命中 1 人</template>
+                  <template v-else>无匹配</template>
+                </span>
+              </div>
             </div>
             <div class="mark-chips">
               <button
@@ -772,12 +1333,18 @@ onMounted(load)
           <ul v-if="filteredRoster.length" class="roster-grid">
             <li
               v-for="p in filteredRoster"
+              :id="`roster-${p.memberId}`"
               :key="p.memberId"
               class="roster-card"
-              :class="rosterPathwayClass(p.pathway)"
+              :class="rosterCardClass(p)"
             >
               <div class="card-top-line">
                 <span class="name" :title="p.characterName || ''">{{ p.characterName || '—' }}</span>
+                <span
+                  v-if="isNameHit(p.memberId) && nameQuery.trim()"
+                  class="search-hit-badge"
+                  title="角色名搜索命中"
+                >定位</span>
                 <span
                   v-if="p.fromAuto && !attendance.saved"
                   class="auto-hint"
@@ -1079,8 +1646,167 @@ onMounted(load)
   gap: var(--space-3);
 }
 
+.mail-pane {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-right: 2px;
+}
+
+.mail-pane > .mail-smtp,
+.mail-pane > .mail-prefix,
+.mail-pane > .mail-add-block {
+  flex-shrink: 0;
+}
+
+.mail-smtp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-elevated);
+  font-size: var(--font-size-sm);
+}
+
+.mail-smtp-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mail-smtp code {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--color-surface);
+  color: var(--color-brand-hover);
+  font-size: 12px;
+}
+
+.mail-smtp-extra {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+.mail-prefix {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mail-prefix-label {
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.mail-prefix-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mail-prefix-input {
+  width: 260px;
+  max-width: 36vw;
+  flex: 0 1 auto;
+}
+
+.mail-prefix-preview-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--el-component-size, 32px);
+  font-size: var(--font-size-sm);
+  line-height: 1;
+}
+
+.mail-prefix-preview-label,
+.mail-prefix-preview-arrow,
+.mail-prefix-preview {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+}
+
+.mail-prefix-preview-label {
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+
+.mail-prefix-preview-arrow {
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+
+.mail-prefix-preview {
+  color: var(--color-warning-hover);
+  font-weight: 600;
+}
+
+.mail-add-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mail-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.mail-add-left {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.mail-add-right {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.mail-add-email,
+.mail-add-remark {
+  width: 260px;
+  max-width: 36vw;
+  flex: 0 1 auto;
+}
+
+.mail-add-left :deep(.el-button) {
+  flex-shrink: 0;
+}
+
+.mail-status {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.mail-table {
+  width: 100%;
+}
+
+.mail-table-wrap,
 .members-pane .table-wrap {
   flex: 1;
+  min-height: 0;
 }
 
 .empty {
@@ -1118,6 +1844,14 @@ onMounted(load)
   justify-content: space-between;
   gap: var(--space-2);
   margin-bottom: var(--space-2);
+}
+
+.card-tags {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
 .card-title {
@@ -1196,6 +1930,17 @@ onMounted(load)
   margin-top: 0.35em;
 }
 
+/* 与本周概览「点名」列标签语义一致：已保存绿 / 未点名鲜亮警示红 */
+.sum-att-saved {
+  color: var(--color-success-hover);
+  font-weight: 600;
+}
+
+.sum-att-unsaved {
+  color: var(--color-danger-bright);
+  font-weight: 600;
+}
+
 .hint {
   margin: 0 0 var(--space-4);
   font-size: 11px;
@@ -1216,8 +1961,115 @@ onMounted(load)
 .drawer-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
   margin: 0 0 var(--space-3);
+}
+
+.drawer-actions-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 取消 Element Plus 相邻按钮默认 margin，间距只走 gap，保证均匀 */
+.drawer-actions-left :deep(.el-button + .el-button),
+.drawer-actions-left :deep(.el-dropdown + .el-button),
+.drawer-actions-left :deep(.el-button + .el-dropdown) {
+  margin-left: 0;
+}
+
+.drawer-actions-left :deep(.el-dropdown) {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.dirty-dot {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-danger-bright);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  color: var(--color-danger-bright);
+  background: color-mix(in srgb, var(--color-danger-bright) 14%, transparent);
+  vertical-align: middle;
+}
+
+.bulk-caret {
+  margin-left: 4px;
+  opacity: 0.75;
+  font-size: 11px;
+}
+
+.name-search {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.name-search-input {
+  width: min(280px, 100%);
+}
+
+/* 输入区 + 放大镜合成一条描边（取消组内分割线 / 按钮边框） */
+.name-search-input :deep(.el-input__wrapper) {
+  box-shadow: none !important;
+  border: 1px solid var(--color-border);
+  border-right: none;
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+  background: var(--color-surface-elevated);
+  transition: border-color 0.15s ease;
+}
+
+.name-search-input :deep(.el-input-group__append) {
+  padding: 0;
+  background: var(--color-surface-elevated);
+  border: 1px solid var(--color-border);
+  border-left: none;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  box-shadow: none !important;
+  color: var(--color-text-secondary);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.name-search-input:hover :deep(.el-input__wrapper),
+.name-search-input:hover :deep(.el-input-group__append),
+.name-search-input.is-focus :deep(.el-input__wrapper),
+.name-search-input.is-focus :deep(.el-input-group__append) {
+  border-color: var(--color-brand);
+}
+
+.name-search-input :deep(.el-input-group__append .el-button) {
+  margin: 0;
+  height: 100%;
+  padding: 0 12px;
+  border: none !important;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--color-brand-hover);
+}
+
+.name-search-input :deep(.el-input-group__append .el-button:hover),
+.name-search-input :deep(.el-input-group__append .el-button:focus) {
+  border: none !important;
+  box-shadow: none !important;
+  color: var(--color-brand);
+  background: var(--color-brand-muted) !important;
+}
+
+.name-search-meta {
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
 }
 
 .party-ocr-body {
@@ -1439,6 +2291,58 @@ onMounted(load)
   background: var(--color-surface-elevated);
   box-sizing: border-box;
   min-width: 0;
+  transition:
+    opacity 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.roster-card.roster-dim {
+  opacity: 0.38;
+}
+
+.roster-card.roster-hit {
+  border-color: var(--color-brand);
+  box-shadow:
+    0 0 0 1px var(--color-brand),
+    0 0 10px var(--color-brand-glow);
+  z-index: 1;
+}
+
+.roster-card.roster-hit-primary {
+  /* 总时长约 6s，单次脉冲更快 */
+  animation: roster-hit-pulse 0.7s ease-in-out 8;
+}
+
+@keyframes roster-hit-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px var(--color-brand),
+      0 0 8px var(--color-brand-glow);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px var(--color-brand-hover),
+      0 0 18px var(--color-brand-glow);
+  }
+}
+
+.search-hit-badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-brand);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--color-brand-hover);
+  background: var(--color-brand-muted);
 }
 
 

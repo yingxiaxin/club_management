@@ -508,11 +508,12 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
   <figcaption>出勤看板：① 三个标签页 ② 本周概览 ③ 点名抽屉（全员 + 方形勾选）</figcaption>
 </figure>
 <ol class="steps">
-  <li><b>今日一屏</b>：今天每一场活动一张卡片——RSVP 三态、招募中队伍；已点名显示出勤率。点卡片打开<b>点名抽屉</b>。</li>
-  <li><b>本周概览</b>：本周场次的 RSVP 三态 + 已确认<strong>出勤</strong>人数；点行进抽屉。</li>
-  <li><b>点名</b>：抽屉列<strong>全部在职</strong>；按 RSVP 意向预填；方形勾选切换出勤/请假/缺勤/待定；「依意向」表示未手改。保存前须清掉待定。进行中可预点，结束后保存计入。</li>
-  <li><b>导出点名表</b>：活动名称、角色名、途径、RSVP意向、点名状态、场次日（未保存可含待定）。</li>
+  <li><b>今日一屏</b>：今天每一场活动一张卡片——RSVP 三态、招募中队伍、<strong>点名</strong>（已完成/未点名）；已点名显示出勤率。点卡片打开<b>点名抽屉</b>。</li>
+  <li><b>本周概览</b>：本周场次的 RSVP 三态 + <strong>点名</strong>（已完成/未点名）+ 已确认<strong>出勤</strong>人数；点行进抽屉。</li>
+  <li><b>点名</b>：抽屉列<strong>全部在职</strong>；按 RSVP 意向预填；方形勾选；「依意向」；<strong>批量</strong>全员出勤/缺勤/按意向重置；<strong>角色名 / 拼音首字母</strong>搜索定位；未保存有角标，关抽屉二次确认；保存成功直接关抽屉。保存前须清掉待定。</li>
+  <li><b>导出</b> / <b>发送邮件</b>：导出本地下载 CSV；发送邮件须本场<strong>已保存</strong>且无未保存改动，发到「考勤结果收件配置」收件人（须服务器已配 SMTP）。</li>
   <li><b>成员摘要</b>：全部在职；近 2 / 4 / 8 周已确认出勤/请假/缺勤；点行看近场点名状态。</li>
+  <li><b>考勤结果收件配置</b>：维护点名表收件人、邮件标题前缀（方括号内文案）；SMTP 在服务器 <code>.env</code>（QQ 邮用授权码）。</li>
 </ol>
 <div class="callout">
   统计口径：卡片出勤率 = 出勤 / 保存时 RSVP「参加」人数。点名与 RSVP 意向相互独立，不回写报名。
