@@ -15,6 +15,10 @@ export type TeamSummary = {
 
 export type AttendanceBrief = {
   saved: boolean
+  /** 无待定则已完成；有待定为部分点名 */
+  complete?: boolean
+  pendingCount?: number
+  statusLabel?: string
   presentCount: number
   goingCountAtSave: number | null
   rateLabel: string
@@ -78,7 +82,7 @@ export type ActivityRsvpSummary = {
   }
 }
 
-/** 点名状态：保存后仅 present/leave/absent；pending 仅未确认 */
+/** 点名状态：均可入库；pending=待定；成员摘要只计 present/leave/absent */
 export type AttendanceMark = 'present' | 'leave' | 'absent' | 'pending'
 
 export type AttendancePerson = RsvpPerson & {

@@ -199,7 +199,8 @@ export async function getAttendance(activityId, dateKeyQuery) {
   if (saved) {
     for (const row of saved.marks) {
       const mid = String(row.memberId || '')
-      if (mid && SAVED_MARKS.has(row.status)) savedMap.set(mid, row.status)
+      const status = String(row.status || '')
+      if (mid && ALL_MARKS.has(status)) savedMap.set(mid, status)
     }
   }
 
@@ -262,26 +263,16 @@ export async function putAttendance(activityId, body = {}, operator = '') {
   const rawMarks = Array.isArray(body.marks) ? body.marks : null
   if (!rawMarks) throw err('marks 须为数组', 400)
 
-  const pendingNames = []
   const cleaned = []
   const seen = new Set()
   for (const row of rawMarks) {
     const mid = String(row?.memberId || '').trim()
     const status = String(row?.status || '').trim()
     if (!mid) continue
-    if (status === 'pending') {
-      pendingNames.push(String(row.characterName || mid))
-      continue
-    }
-    if (!SAVED_MARKS.has(status)) throw err(`非法点名状态: ${status}`, 400)
+    if (!ALL_MARKS.has(status)) throw err(`非法点名状态: ${status}`, 400)
     if (seen.has(mid)) continue
     seen.add(mid)
     cleaned.push({ memberId: mid, status })
-  }
-  if (pendingNames.length) {
-    const sample = pendingNames.slice(0, 8).join('、')
-    const more = pendingNames.length > 8 ? ` 等 ${pendingNames.length} 人` : ''
-    throw err(`仍有待定未确认：${sample}${more}。请改为出勤/请假/缺勤后再保存`, 400)
   }
   if (!cleaned.length) throw err('marks 不能为空', 400)
 
@@ -309,13 +300,19 @@ export async function putAttendance(activityId, body = {}, operator = '') {
 function attendanceBrief(doc) {
   if (!isV2AttendanceDoc(doc)) return null
   const presentCount = doc.marks.filter((m) => m.status === 'present').length
+  const pendingCount = doc.marks.filter((m) => m.status === 'pending').length
   const going = doc.goingCountAtSave
   let rateLabel = '—'
   if (typeof going === 'number' && going > 0) {
     rateLabel = `${Math.round((presentCount / going) * 100)}%`
   }
+  const complete = pendingCount === 0
   return {
     saved: true,
+    complete,
+    pendingCount,
+    /** 未点名 / 部分点名 / 已完成 */
+    statusLabel: complete ? '已完成' : '部分点名',
     presentCount,
     goingCountAtSave: typeof going === 'number' ? going : null,
     rateLabel,

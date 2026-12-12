@@ -192,7 +192,7 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
   <div class="c-sub">管理端 8 个菜单 · 小程序 16 个页面 · 全流程图文操作</div>
   <div class="c-rule"></div>
   <div class="c-meta">
-    版本 v1.1 ｜ 2026-12-12<br>
+    版本 v1.2 ｜ 2026-12-12<br>
     适用：俱乐部管理员 / 超管 / 想搞懂全部功能的成员<br>
     依据：线上正式版（AppID wx0a3fc7a2aee9f66f）｜ 增补「团队编组」
   </div>
@@ -233,7 +233,7 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
 <div class="layout">
 <nav class="toc">
   <div class="brand">俱乐部管理</div>
-  <div class="ver">使用手册 · v1.1（2026-12-12）</div>
+  <div class="ver">使用手册 · v1.2（2026-12-12）</div>
   <a href="#overview">〇 总览：这套系统能干什么</a>
   <a href="#roles" class="sub">角色与权限</a>
   <a href="#login">一 登录管理后台</a>
@@ -281,7 +281,7 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
 <p class="toc-jump">适用对象：俱乐部管理员 / 超管 / 想搞懂全部功能的成员 ｜ 截图中的 <b style="color:#ff5252">红框序号</b> 与正文步骤编号一一对应</p>
 
 <h1>诡秘之主 · 俱乐部管理</h1>
-<p class="sub">功能说明与使用手册 ｜ 内部运营文档 ｜ 整理日期 2026-12-12（v1.1）｜ 基于线上正式版整理</p>
+<p class="sub">功能说明与使用手册 ｜ 内部运营文档 ｜ 整理日期 2026-12-12（v1.2）｜ 基于线上正式版整理</p>
 
 <!-- ================= 总览 ================= -->
 <h2 id="overview">〇 总览：这套系统能干什么</h2>
@@ -561,12 +561,12 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
 <p><b>这个页面用来干什么：</b>运营视角回答三个问题——<b>今天有什么活动、谁来没来、最近谁活跃谁消失</b>。RSVP 是意向，这里是管理员确认后的<strong>考勤</strong>账本。</p>
 <figure>
   <img src="使用手册-配图/管理端出勤看板页-标注.png" alt="管理端出勤看板">
-  <figcaption>出勤看板：① 三个标签页 ② 本周概览 ③ 点名抽屉（全员 + 方形勾选）</figcaption>
+  <figcaption>出勤看板：① 三个标签页 ② 本周概览 ③ 点名抽屉（全员 + 彩色对勾）</figcaption>
 </figure>
 <ol class="steps">
-  <li><b>今日一屏</b>：今天每一场活动一张卡片——RSVP 三态、招募中队伍、<strong>点名</strong>（已完成/未点名）；已点名显示出勤率。点卡片打开<b>点名抽屉</b>。</li>
-  <li><b>本周概览</b>：本周场次的 RSVP 三态 + <strong>点名</strong>（已完成/未点名）+ 已确认<strong>出勤</strong>人数；点行进抽屉。</li>
-  <li><b>点名</b>：抽屉列<strong>全部在职</strong>；按 RSVP 意向预填；方形勾选；「依意向」；<strong>批量</strong>全员出勤/缺勤/按意向重置；<strong>角色名 / 拼音首字母</strong>搜索定位；未保存有角标，关抽屉二次确认；保存成功直接关抽屉。保存前须清掉待定。</li>
+  <li><b>今日一屏</b>：今天每一场活动一张卡片——RSVP 三态、招募中队伍、<strong>点名</strong>（未点名 / 部分点名 / 已完成）；已保存显示出勤率。点卡片打开<b>点名抽屉</b>。</li>
+  <li><b>本周概览</b>：本周场次的 RSVP 三态 + <strong>点名</strong>（未点名 / 部分点名 / 已完成）+ 已确认<strong>出勤</strong>人数；点行进抽屉。</li>
+  <li><b>点名</b>：抽屉列<strong>全部在职</strong>；按 RSVP 意向预填；空心方框打勾（出勤绿 / 请假黄 / 缺勤红 / 待定蓝）；「依意向」；<strong>批量</strong>标为出勤/缺勤/按意向重置（<b>只动当前筛选</b>；筛「全部」才动全体）；<strong>角色名 / 拼音首字母</strong>搜索定位；未保存有角标，关抽屉二次确认；保存成功直接关抽屉。<b>允许带待定保存</b>（仍有待定→「部分点名」，无人待定→「已完成」）。</li>
   <li><b>导出</b> / <b>发送邮件</b>：导出本地下载 CSV；发送邮件须本场<strong>已保存</strong>且无未保存改动，发到「考勤结果收件配置」收件人（须服务器已配 SMTP）。</li>
   <li><b>成员摘要</b>：全部在职；近 2 / 4 / 8 周已确认出勤/请假/缺勤；点行看近场点名状态。</li>
   <li><b>考勤结果收件配置</b>：维护点名表收件人、邮件标题前缀（方括号内文案）；SMTP 在服务器 <code>.env</code>（QQ 邮用授权码）。</li>
@@ -720,7 +720,7 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
   <tr><td>自动编组</td><td>按途径优先级与评分规则一键填满当前方案号位，须再保存</td></tr>
 </table>
 
-<p class="sub" style="margin-top:40px;border-top:1px solid var(--border);padding-top:12px">诡秘之主 · 俱乐部管理 使用手册 v1.1 ｜ 配图由项目截图加注生成，原图保留于「项目页面截图 /」 ｜ 文档随版本更新，如与实际界面不符以线上版本为准</p>
+<p class="sub" style="margin-top:40px;border-top:1px solid var(--border);padding-top:12px">诡秘之主 · 俱乐部管理 使用手册 v1.2 ｜ 配图由项目截图加注生成，原图保留于「项目页面截图 /」 ｜ 文档随版本更新，如与实际界面不符以线上版本为准</p>
 </main>
 </div>
 

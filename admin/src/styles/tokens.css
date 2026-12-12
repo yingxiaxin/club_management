@@ -25,6 +25,8 @@
   --color-text: #f3ecdf;
   --color-text-secondary: #d0c4a8;
   --color-text-muted: #9a8c78;
+  /* 更深冷灰：点名「依意向」等弱提示 */
+  --color-text-dim: #6a6a6a;
   /* 品牌实心底仍偏深，inverse 用浅字 */
   --color-text-inverse: #1a140a;
 
@@ -41,7 +43,7 @@
   --color-danger: #b86558;
   --color-danger-hover: #d08476;
   --color-danger-glow: rgba(184, 101, 88, 0.38);
-  /* 更鲜明的警示红（点名「依意向」等轻量强调） */
+  /* 更鲜明的警示红（未点名角标等） */
   --color-danger-bright: #e85a4a;
   --color-danger-bright-hover: #f46f5f;
   --color-danger-bright-glow: rgba(232, 90, 74, 0.38);

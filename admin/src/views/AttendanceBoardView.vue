@@ -33,7 +33,6 @@ const MARK_OPTIONS_FULL: { value: AttendanceMark; label: string }[] = [
   { value: 'absent', label: '缺勤' },
   { value: 'pending', label: '待定' },
 ]
-const MARK_OPTIONS_SAVED = MARK_OPTIONS_FULL.filter((o) => o.value !== 'pending')
 
 const tab = ref<'today' | 'week' | 'members' | 'mail'>('today')
 const loading = ref(false)
@@ -131,9 +130,7 @@ const weekRange = computed(() => {
   return `${a.month}/${a.day} – ${b.month}/${b.day}`
 })
 
-const markOptions = computed(() =>
-  attendance.value?.saved ? MARK_OPTIONS_SAVED : MARK_OPTIONS_FULL,
-)
+const markOptions = computed(() => MARK_OPTIONS_FULL)
 
 const liveMarkCounts = computed(() => {
   const c = { present: 0, leave: 0, absent: 0, pending: 0 }
@@ -167,6 +164,16 @@ const filteredRoster = computed(() => {
       ? roster.value
       : roster.value.filter((p) => p.mark === markFilter.value)
   return sortRosterByPathway(list)
+})
+
+const bulkTargets = computed(() =>
+  filteredRoster.value.filter((p) => Boolean(p.memberId)),
+)
+
+const bulkScopeLabel = computed(() => {
+  if (markFilter.value === 'all') return '全员'
+  const opt = MARK_OPTIONS_FULL.find((o) => o.value === markFilter.value)
+  return `当前筛选「${opt?.label || markFilter.value}」`
 })
 
 const nameHitIds = computed(() => {
@@ -212,8 +219,6 @@ const marksDirty = computed(() => {
   }
   return Object.keys(baselineMarks.value).length !== roster.value.length
 })
-
-const pendingPeople = computed(() => roster.value.filter((p) => p.mark === 'pending'))
 
 function isNameHit(memberId?: string) {
   const id = String(memberId || '')
@@ -308,47 +313,48 @@ function snapshotBaseline(people: AttendancePerson[]) {
 
 function setMark(person: AttendancePerson, mark: AttendanceMark) {
   if (!attendance.value?.canEdit || !person.memberId) return
-  if (attendance.value.saved && mark === 'pending') return
   person.mark = mark
   person.markLabel = markLabelOf(mark)
   person.fromAuto = false
 }
 
-/** 已保存场次不允许 pending：待定意向按请假落三态 */
-function resolveBulkMark(mark: AttendanceMark): AttendanceMark {
-  if (attendance.value?.saved && mark === 'pending') return 'leave'
-  return mark
-}
-
 async function applyBulkMark(mark: AttendanceMark) {
   if (!attendance.value?.canEdit) return
+  const targets = bulkTargets.value
+  if (!targets.length) {
+    ElMessage.warning('当前筛选下无人可操作')
+    return
+  }
   const label = markLabelOf(mark)
+  const scope = bulkScopeLabel.value
   try {
     await ElMessageBox.confirm(
-      `将全员（${roster.value.length} 人）标为「${label}」？可再逐人微调后保存。`,
+      `将${scope}的 ${targets.length} 人标为「${label}」？可再逐人微调后保存。`,
       '批量点名',
       {
         type: 'warning',
-        confirmButtonText: `全员${label}`,
+        confirmButtonText: `标为${label}`,
         cancelButtonText: '取消',
       },
     )
   } catch {
     return
   }
-  const next = resolveBulkMark(mark)
-  for (const p of roster.value) setMark(p, next)
-  markFilter.value = 'all'
-  ElMessage.success(`已全员标为${markLabelOf(next)}`)
+  for (const p of targets) setMark(p, mark)
+  ElMessage.success(`已将${scope} ${targets.length} 人标为${label}`)
 }
 
 async function resetMarksByIntent() {
   if (!attendance.value?.canEdit) return
+  const targets = bulkTargets.value
+  if (!targets.length) {
+    ElMessage.warning('当前筛选下无人可操作')
+    return
+  }
+  const scope = bulkScopeLabel.value
   try {
     await ElMessageBox.confirm(
-      `按每人 RSVP 意向重置点名（参加→出勤、请假→请假、待定→${
-        attendance.value.saved ? '请假' : '待定'
-      }、未填→缺勤）？当前勾选会被覆盖。`,
+      `按${scope}每人 RSVP 意向重置点名（参加→出勤、请假→请假、待定→待定、未填→缺勤）？共 ${targets.length} 人，当前勾选会被覆盖。`,
       '按意向重置',
       {
         type: 'warning',
@@ -359,15 +365,14 @@ async function resetMarksByIntent() {
   } catch {
     return
   }
-  for (const p of roster.value) {
+  for (const p of targets) {
     if (!p.memberId) continue
-    const next = resolveBulkMark(p.suggestedMark || 'absent')
+    const next = p.suggestedMark || 'absent'
     p.mark = next
     p.markLabel = markLabelOf(next)
     p.fromAuto = true
   }
-  markFilter.value = 'all'
-  ElMessage.success('已按 RSVP 意向重置')
+  ElMessage.success(`已按 RSVP 意向重置（${scope} ${targets.length} 人）`)
 }
 
 function onBulkCommand(cmd: string | number) {
@@ -616,10 +621,26 @@ const refreshLoading = computed(() => {
   return loading.value
 })
 
+function attendanceStatusOf(brief?: { saved?: boolean; complete?: boolean; pendingCount?: number; statusLabel?: string } | null) {
+  if (!brief?.saved) {
+    return { label: '未点名', tagType: 'danger' as const }
+  }
+  const complete =
+    typeof brief.complete === 'boolean'
+      ? brief.complete
+      : !(Number(brief.pendingCount) > 0)
+  if (complete) return { label: brief.statusLabel || '已完成', tagType: 'success' as const }
+  return { label: brief.statusLabel || '部分点名', tagType: 'warning' as const }
+}
+
 const drawerTitle = computed(() => {
   const name = detailTitle.value || attendance.value?.title || '本场点名'
   const dk = detailDateKey.value || attendance.value?.occurrenceDateKey || ''
-  const statusParts = [attendance.value?.saved ? '已保存' : '未点名']
+  let rollLabel = '未点名'
+  if (attendance.value?.saved) {
+    rollLabel = liveMarkCounts.value.pending > 0 ? '部分点名' : '已完成'
+  }
+  const statusParts = [rollLabel]
   if (marksDirty.value) statusParts.push('未保存')
   const status = statusParts.join(' · ')
   if (!dk) return `${name} / ${status}`
@@ -839,29 +860,11 @@ async function onSendRosterMail() {
 
 async function onSaveAttendance() {
   if (!detailActivityId.value || !attendance.value?.canEdit) return
-  if (pendingPeople.value.length) {
-    const names = pendingPeople.value
-      .slice(0, 8)
-      .map((p) => p.characterName || p.memberId)
-      .join('、')
-    const more =
-      pendingPeople.value.length > 8 ? ` 等 ${pendingPeople.value.length} 人` : ''
-    try {
-      await ElMessageBox.alert(
-        `仍有待定未确认：${names}${more}。请改为出勤 / 请假 / 缺勤后再保存。`,
-        '无法保存',
-        { type: 'warning', confirmButtonText: '知道了' },
-      )
-    } catch {
-      /* ignore */
-    }
-    markFilter.value = 'pending'
-    return
-  }
 
   saving.value = true
   try {
-    const data = await saveAttendance(detailActivityId.value, {
+    const pendingCount = roster.value.filter((p) => p.mark === 'pending').length
+    await saveAttendance(detailActivityId.value, {
       marks: roster.value.map((p) => ({
         memberId: String(p.memberId),
         status: p.mark,
@@ -869,7 +872,11 @@ async function onSaveAttendance() {
       })),
       dateKey: detailDateKey.value || attendance.value.occurrenceDateKey,
     })
-    ElMessage.success('点名已保存')
+    ElMessage.success(
+      pendingCount > 0
+        ? `点名已保存（仍有 ${pendingCount} 人待定，卡片为「部分点名」）`
+        : '点名已保存',
+    )
     await load()
     resetDrawerEditorState()
     drawerOpen.value = false
@@ -938,12 +945,10 @@ onMounted(load)
                     {{ row.occurrencePhaseLabel || row.statusLabel || '—' }}
                   </el-tag>
                   <el-tag
-                    v-if="row.attendance?.saved"
                     size="small"
-                    type="success"
+                    :type="attendanceStatusOf(row.attendance).tagType"
                     effect="plain"
-                  >已完成</el-tag>
-                  <el-tag v-else size="small" type="danger" effect="plain">未点名</el-tag>
+                  >{{ attendanceStatusOf(row.attendance).label }}</el-tag>
                 </div>
               </div>
               <div class="card-time">{{ row.startText || '时间待定' }}</div>
@@ -992,12 +997,10 @@ onMounted(load)
             <el-table-column label="点名" min-width="1" align="center">
               <template #default="{ row }">
                 <el-tag
-                  v-if="row.attendance?.saved"
                   size="small"
-                  type="success"
+                  :type="attendanceStatusOf(row.attendance).tagType"
                   effect="plain"
-                >已完成</el-tag>
-                <el-tag v-else size="small" type="danger" effect="plain">未点名</el-tag>
+                >{{ attendanceStatusOf(row.attendance).label }}</el-tag>
               </template>
             </el-table-column>
             <el-table-column label="参加" min-width="1" align="center">
@@ -1183,9 +1186,7 @@ onMounted(load)
             >
               点名状态：名单 {{ roster.length }} 人 · 出勤 {{ liveMarkCounts.present }} · 请假
               {{ liveMarkCounts.leave }} · 缺勤 {{ liveMarkCounts.absent }}
-              <template v-if="!attendance.saved || liveMarkCounts.pending > 0">
-                · 待定 {{ liveMarkCounts.pending }}
-              </template>
+              · 待定 {{ liveMarkCounts.pending }}
             </p>
           </div>
           <p v-if="!attendance.canEdit" class="hint">
@@ -1193,8 +1194,10 @@ onMounted(load)
           </p>
           <p v-else class="hint">
             打开抽屉时会按每人的 RSVP 意向自动预填点名（参加→出勤、请假→请假、待定→待定、未填意向→缺勤）。
-            带「依意向」表示还没被你改过；点方形勾选切换后标记会消失。
-            保存时每人只能是出勤 / 请假 / 缺勤，若还有「待定」会提示你先改完。
+            带「依意向」表示还没被你改过；点勾选切换后标记会消失。
+            勾选颜色：出勤绿 / 请假黄 / 缺勤红 / 待定蓝。
+            允许带「待定」保存：无人待定为「已完成」，仍有待定为「部分点名」。
+            批量操作只作用于当前筛选结果（筛「全部」则动全体）。
             左侧色条与行背景表示途径（与成员列表一致）。
             有未保存改动时，点遮罩或关闭会二次确认，避免白点。
             <template v-if="!attendance.occurrenceEnded">
@@ -1226,9 +1229,19 @@ onMounted(load)
                   </el-button>
                   <template #dropdown>
                     <el-dropdown-menu>
-                      <el-dropdown-item command="present">全员出勤</el-dropdown-item>
-                      <el-dropdown-item command="absent">全员缺勤</el-dropdown-item>
-                      <el-dropdown-item divided command="reset">按意向重置</el-dropdown-item>
+                      <el-dropdown-item command="present" :disabled="!bulkTargets.length">
+                        标为出勤（{{ bulkTargets.length }}）
+                      </el-dropdown-item>
+                      <el-dropdown-item command="absent" :disabled="!bulkTargets.length">
+                        标为缺勤（{{ bulkTargets.length }}）
+                      </el-dropdown-item>
+                      <el-dropdown-item
+                        divided
+                        command="reset"
+                        :disabled="!bulkTargets.length"
+                      >
+                        按意向重置（{{ bulkTargets.length }}）
+                      </el-dropdown-item>
                     </el-dropdown-menu>
                   </template>
                 </el-dropdown>
@@ -1319,7 +1332,6 @@ onMounted(load)
                 缺勤 {{ liveMarkCounts.absent }}
               </button>
               <button
-                v-if="!attendance.saved || liveMarkCounts.pending > 0"
                 type="button"
                 class="chip"
                 :class="{ on: markFilter === 'pending' }"
@@ -1346,9 +1358,11 @@ onMounted(load)
                   title="角色名搜索命中"
                 >定位</span>
                 <span
-                  v-if="p.fromAuto && !attendance.saved"
-                  class="auto-hint"
-                  title="尚未手工改过，仍按 RSVP 意向预填"
+                  v-if="!attendance.saved"
+                  class="auto-hint auto-hint--dim"
+                  :class="{ ghost: !p.fromAuto }"
+                  :title="p.fromAuto ? '尚未手工改过，仍按 RSVP 意向预填' : undefined"
+                  :aria-hidden="p.fromAuto ? undefined : 'true'"
                 >依意向</span>
                 <span class="rsvp-pill muted">RSVP {{ p.statusLabel || '未报名' }}</span>
               </div>
@@ -1358,15 +1372,20 @@ onMounted(load)
                   :key="opt.value"
                   type="button"
                   class="sq-opt"
-                  :class="{
-                    checked: p.mark === opt.value,
-                    disabled: !attendance.canEdit,
-                  }"
+                  :class="[
+                    `mark-${opt.value}`,
+                    {
+                      checked: p.mark === opt.value,
+                      disabled: !attendance.canEdit,
+                    },
+                  ]"
                   :disabled="!attendance.canEdit"
                   :aria-pressed="p.mark === opt.value"
                   @click="setMark(p, opt.value)"
                 >
-                  <span class="sq-box" aria-hidden="true" />
+                  <span class="sq-box" aria-hidden="true">
+                    <span v-if="p.mark === opt.value" class="sq-check">✓</span>
+                  </span>
                   <span class="sq-label">{{ opt.label }}</span>
                 </button>
               </div>
@@ -2432,14 +2451,26 @@ onMounted(load)
   height: 20px;
   padding: 0 8px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--color-info-hover);
+  border: 1px solid var(--color-text-dim);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;
   line-height: 1;
   white-space: nowrap;
-  color: var(--color-info-hover);
+  color: var(--color-text-dim);
   background: transparent;
+}
+
+.auto-hint--dim {
+  color: var(--color-text-dim);
+  border-color: var(--color-text-dim);
+}
+
+/** 勾选后隐藏文案但占位，避免顶栏 flex 重排跳动 */
+.auto-hint.ghost {
+  visibility: hidden;
+  pointer-events: none;
+  border-color: transparent;
 }
 
 .col-marks {
@@ -2469,34 +2500,85 @@ onMounted(load)
 }
 
 .sq-box {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
   box-sizing: border-box;
   border: 1.5px solid var(--color-border-strong, var(--color-border));
   border-radius: 2px;
-  background: var(--color-surface);
+  background: transparent;
   flex-shrink: 0;
-  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
 }
 
-.sq-opt:hover:not(.disabled) .sq-box {
-  border-color: var(--color-brand);
+.sq-check {
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  transform: translateY(-0.5px);
 }
 
-.sq-opt.checked .sq-box {
-  border-color: var(--color-brand);
-  background: var(--color-brand);
-  box-shadow: inset 0 0 0 2px var(--color-surface);
+.sq-opt:hover:not(.disabled):not(.checked).mark-present .sq-box {
+  border-color: var(--color-success);
+}
+.sq-opt:hover:not(.disabled):not(.checked).mark-leave .sq-box {
+  border-color: var(--color-warning);
+}
+.sq-opt:hover:not(.disabled):not(.checked).mark-absent .sq-box {
+  border-color: var(--color-danger);
+}
+.sq-opt:hover:not(.disabled):not(.checked).mark-pending .sq-box {
+  border-color: var(--color-info);
+}
+
+.sq-opt.checked.mark-present .sq-box {
+  border-color: var(--color-success);
+}
+.sq-opt.checked.mark-present .sq-check {
+  color: var(--color-success-hover);
+}
+.sq-opt.checked.mark-present .sq-label {
+  color: var(--color-success-hover);
+}
+
+.sq-opt.checked.mark-leave .sq-box {
+  border-color: var(--color-warning);
+}
+.sq-opt.checked.mark-leave .sq-check {
+  color: var(--color-warning-hover);
+}
+.sq-opt.checked.mark-leave .sq-label {
+  color: var(--color-warning-hover);
+}
+
+.sq-opt.checked.mark-absent .sq-box {
+  border-color: var(--color-danger);
+}
+.sq-opt.checked.mark-absent .sq-check {
+  color: var(--color-danger-hover);
+}
+.sq-opt.checked.mark-absent .sq-label {
+  color: var(--color-danger-hover);
+}
+
+.sq-opt.checked.mark-pending .sq-box {
+  border-color: var(--color-info);
+}
+.sq-opt.checked.mark-pending .sq-check {
+  color: var(--color-info-hover);
+}
+.sq-opt.checked.mark-pending .sq-label {
+  color: var(--color-info-hover);
 }
 
 .sq-label {
   font-size: var(--font-size-sm);
   color: var(--color-text-secondary);
-  cursor: pointer;
 }
 
 .sq-opt.checked .sq-label {
-  color: var(--color-brand-hover);
   font-weight: 600;
 }
 
