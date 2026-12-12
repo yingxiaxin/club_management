@@ -192,9 +192,9 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
   <div class="c-sub">管理端 8 个菜单 · 小程序 16 个页面 · 全流程图文操作</div>
   <div class="c-rule"></div>
   <div class="c-meta">
-    版本 v1.0 ｜ 2026-11-06<br>
+    版本 v1.1 ｜ 2026-12-12<br>
     适用：俱乐部管理员 / 超管 / 想搞懂全部功能的成员<br>
-    依据：线上正式版（AppID wx0a3fc7a2aee9f66f）
+    依据：线上正式版（AppID wx0a3fc7a2aee9f66f）｜ 增补「团队编组」
   </div>
   <div class="c-hint">
     翻阅方式：PDF 阅读器左侧「书签 / 大纲」面板 → 点章节直达；<br>
@@ -211,14 +211,15 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
     <li><a href="#members"><span class="tt">二 成员列表（含截图导入 OCR）</span><span class="dots"></span><span class="tp-no" data-page="members">6</span></a></li>
     <li><a href="#invites"><span class="tt">三 邀请码 / 入会</span><span class="dots"></span><span class="tp-no" data-page="invites">9</span></a></li>
     <li><a href="#activities"><span class="tt">四 活动日程</span><span class="dots"></span><span class="tp-no" data-page="activities">11</span></a></li>
-    <li><a href="#teams"><span class="tt">五 组队</span><span class="dots"></span><span class="tp-no" data-page="teams">16</span></a></li>
-    <li><a href="#board"><span class="tt">六 出勤看板</span><span class="dots"></span><span class="tp-no" data-page="board">18</span></a></li>
-    <li><a href="#announcements"><span class="tt">七 公告发布</span><span class="dots"></span><span class="tp-no" data-page="announcements">19</span></a></li>
-    <li><a href="#gallery"><span class="tt">八 踏云寻芳</span><span class="dots"></span><span class="tp-no" data-page="gallery">20</span></a></li>
-    <li><a href="#club"><span class="tt">九 俱乐部资料设置</span><span class="dots"></span><span class="tp-no" data-page="club">23</span></a></li>
-    <li><a href="#reminders"><span class="tt">十 提醒设置</span><span class="dots"></span><span class="tp-no" data-page="reminders">24</span></a></li>
-    <li><a href="#home"><span class="tt">十一 小程序首页与「我的」</span><span class="dots"></span><span class="tp-no" data-page="home">25</span></a></li>
-    <li><a href="#faq"><span class="tt">十二 常见问题 FAQ</span><span class="dots"></span><span class="tp-no" data-page="faq">27</span></a></li>
+    <li><a href="#roster"><span class="tt">五 团队编组</span><span class="dots"></span><span class="tp-no" data-page="roster">16</span></a></li>
+    <li><a href="#teams"><span class="tt">六 组队</span><span class="dots"></span><span class="tp-no" data-page="teams">18</span></a></li>
+    <li><a href="#board"><span class="tt">七 出勤看板</span><span class="dots"></span><span class="tp-no" data-page="board">20</span></a></li>
+    <li><a href="#announcements"><span class="tt">八 公告发布</span><span class="dots"></span><span class="tp-no" data-page="announcements">21</span></a></li>
+    <li><a href="#gallery"><span class="tt">九 踏云寻芳</span><span class="dots"></span><span class="tp-no" data-page="gallery">22</span></a></li>
+    <li><a href="#club"><span class="tt">十 俱乐部资料设置</span><span class="dots"></span><span class="tp-no" data-page="club">25</span></a></li>
+    <li><a href="#reminders"><span class="tt">十一 提醒设置</span><span class="dots"></span><span class="tp-no" data-page="reminders">26</span></a></li>
+    <li><a href="#home"><span class="tt">十二 小程序首页与「我的」</span><span class="dots"></span><span class="tp-no" data-page="home">27</span></a></li>
+    <li><a href="#faq"><span class="tt">十三 常见问题 FAQ</span><span class="dots"></span><span class="tp-no" data-page="faq">29</span></a></li>
     <li><a href="#appendix"><span class="tt">附录 A 状态机速查</span><span class="dots"></span><span class="tp-no" data-page="appendix">28</span></a></li>
     <li><a href="#appendix-b"><span class="tt">附录 B 途径色对照</span><span class="dots"></span><span class="tp-no" data-page="appendix-b">29</span></a></li>
     <li><a href="#appendix-c"><span class="tt">附录 C 名词表</span><span class="dots"></span><span class="tp-no" data-page="appendix-c">30</span></a></li>
@@ -232,7 +233,7 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
 <div class="layout">
 <nav class="toc">
   <div class="brand">俱乐部管理</div>
-  <div class="ver">使用手册 · v1.0（2026-11-06）</div>
+  <div class="ver">使用手册 · v1.1（2026-12-12）</div>
   <a href="#overview">〇 总览：这套系统能干什么</a>
   <a href="#roles" class="sub">角色与权限</a>
   <a href="#login">一 登录管理后台</a>
@@ -253,18 +254,24 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
   <a href="#activities-lifecycle" class="sub">4.2 活动的生命周期</a>
   <a href="#activities-export" class="sub">4.3 导出 RSVP</a>
   <a href="#activities-mini" class="sub">4.4 小程序：报名与 RSVP</a>
-  <a href="#teams">五 组队</a>
-  <a href="#teams-rules" class="sub">5.1 规则速览</a>
-  <a href="#teams-mini" class="sub">5.2 小程序：建队与入队</a>
-  <a href="#board">六 出勤看板</a>
-  <a href="#announcements">七 公告发布</a>
-  <a href="#gallery">八 踏云寻芳</a>
-  <a href="#gallery-admin" class="sub">8.1 管理端：看总量、管内容</a>
-  <a href="#gallery-mini" class="sub">8.2 小程序：发图与互动</a>
-  <a href="#club">九 俱乐部资料设置</a>
-  <a href="#reminders">十 提醒设置</a>
-  <a href="#home">十一 小程序首页与「我的」</a>
-  <a href="#faq">十二 常见问题 FAQ</a>
+  <a href="#roster">五 团队编组</a>
+  <a href="#roster-structure" class="sub">5.1 结构与方案</a>
+  <a href="#roster-modes" class="sub">5.2 两种展示模式</a>
+  <a href="#roster-drag" class="sub">5.3 拖拽怎么用</a>
+  <a href="#roster-auto" class="sub">5.4 自动编组</a>
+  <a href="#roster-pool" class="sub">5.5 未入团池</a>
+  <a href="#teams">六 组队</a>
+  <a href="#teams-rules" class="sub">6.1 规则速览</a>
+  <a href="#teams-mini" class="sub">6.2 小程序：建队与入队</a>
+  <a href="#board">七 出勤看板</a>
+  <a href="#announcements">八 公告发布</a>
+  <a href="#gallery">九 踏云寻芳</a>
+  <a href="#gallery-admin" class="sub">9.1 管理端：看总量、管内容</a>
+  <a href="#gallery-mini" class="sub">9.2 小程序：发图与互动</a>
+  <a href="#club">十 俱乐部资料设置</a>
+  <a href="#reminders">十一 提醒设置</a>
+  <a href="#home">十二 小程序首页与「我的」</a>
+  <a href="#faq">十三 常见问题 FAQ</a>
   <a href="#appendix">附录 A 状态机速查</a>
   <a href="#appendix-b" class="sub">附录 B 途径色对照</a>
   <a href="#appendix-c" class="sub">附录 C 名词表</a>
@@ -274,13 +281,13 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
 <p class="toc-jump">适用对象：俱乐部管理员 / 超管 / 想搞懂全部功能的成员 ｜ 截图中的 <b style="color:#ff5252">红框序号</b> 与正文步骤编号一一对应</p>
 
 <h1>诡秘之主 · 俱乐部管理</h1>
-<p class="sub">功能说明与使用手册 ｜ 内部运营文档 ｜ 整理日期 2026-11-06 ｜ 基于线上正式版整理</p>
+<p class="sub">功能说明与使用手册 ｜ 内部运营文档 ｜ 整理日期 2026-12-12（v1.1）｜ 基于线上正式版整理</p>
 
 <!-- ================= 总览 ================= -->
 <h2 id="overview">〇 总览：这套系统能干什么</h2>
 <p>这是一套给「诡秘之主」MMO 单俱乐部用的运营工具，分两个端：</p>
 <ul>
-  <li><b>PC 管理后台</b>（浏览器打开）——管理员用：管成员、发活动、审入会、看出勤、发公告、管晒图。</li>
+  <li><b>PC 管理后台</b>（浏览器打开）——管理员用：管成员、发活动、团队编组、审入会、看出勤、发公告、管晒图。</li>
   <li><b>微信小程序</b>（搜「诡秘之主 · 俱乐部」）——全体成员用：看名单、报名活动、组队、晒图、收提醒。</li>
 </ul>
 <table>
@@ -288,6 +295,7 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
   <tr><td>成员名册</td><td>集中维护角色名、非凡评分、风尚度、途径、职位；支持游戏截图 OCR 批量导入</td><td>管理员维护，全员可查</td></tr>
   <tr><td>邀请码入会</td><td>把成员微信与名单中的角色安全关联，外人进不来</td><td>管理员发码、审核</td></tr>
   <tr><td>活动日程</td><td>一次性 / 每日 / 每周活动；成员表态参加、待定、请假；可配微信提醒</td><td>管理员发布，成员表态</td></tr>
+  <tr><td><b>团队编组</b></td><td>俱乐部长期战团 / 小队编制（拖拽、自动编组）；与活动组队无关</td><td><b>仅管理员</b>（小程序暂无）</td></tr>
   <tr><td>组队 LFG</td><td>活动下开队伍招募，队长审批、满员、到点自动开始</td><td>成员建队 / 队长管理</td></tr>
   <tr><td>出勤看板</td><td>今日 / 本周 RSVP 汇总、实到点名、成员出勤摘要</td><td>管理员</td></tr>
   <tr><td>公告 / 资料踏云寻芳</td><td>公告轮播通知；俱乐部门面；成员晒风景自拍</td><td>管理员发布，成员晒图</td></tr>
@@ -297,7 +305,7 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
 <table>
   <tr><th>角色</th><th>能做什么</th></tr>
   <tr><td><b>超管</b></td><td>管理员全部能力 ＋ 任命 / 取消管理员 ＋ 应急账号。全俱乐部通常 1～2 人。</td></tr>
-  <tr><td><b>管理员</b></td><td>成员增删改、截图导入、邀请码审核、活动与公告、提醒配置、出勤点名、踏云寻芳管理。不能任命管理员。</td></tr>
+  <tr><td><b>管理员</b></td><td>成员增删改、截图导入、邀请码审核、活动与公告、<b>团队编组</b>、提醒配置、出勤点名、踏云寻芳管理。不能任命管理员。</td></tr>
   <tr><td><b>成员</b></td><td>看名单与公告、活动报名、组队、晒图、收提醒、看自己的报名记录。</td></tr>
   <tr><td><b>访客</b></td><td>刚进小程序还没关联角色的人：只能填邀请码申请入会，看不到名单和活动。</td></tr>
 </table>
@@ -471,10 +479,58 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
   <b>微信一次性授权的坑：</b>点一次「提醒我」只够推<b>本场</b>一条。每周活动下一场要再点「<b>续订提醒</b>」重新授权——这是微信平台限制，不是 Bug。详情页也会提示这句话。
 </div>
 
+<!-- ================= 团队编组 ================= -->
+<h2 id="roster">五 团队编组</h2>
+<p><b>这个功能用来干什么：</b>对照游戏内「战团 / 小队」结构，在管理端维护俱乐部<b>长期编制</b>（调战力、看谁进哪团）。侧栏在「活动日程」与「出勤看板」之间。<b>只在管理端</b>；与活动下的「组队 LFG」无关，小程序本期不做。</p>
+
+<h3 id="roster-structure">5.1 结构与方案</h3>
+<ul>
+  <li>每团固定 <b>5 小队 × 6 号位</b>（共 30 坑/团）；最多 <b>6</b> 团；至少保留 1 团。</li>
+  <li>一人在一套方案里最多占一个号位；没进任何号位的人在底部「<b>未入团</b>」池。</li>
+  <li>团长角标：每团「第一小队 · 1 号」（位置规则，无单独字段）。</li>
+  <li>支持多套<b>方案</b>（最多 10）：新建 / 重命名 / 删除 / 切换；可标一份「<b>当前启用</b>」。改完点「<b>保存</b>」才写入云库；切方案前若有未保存改动会提示。</li>
+</ul>
+
+<h3 id="roster-modes">5.2 两种展示模式</h3>
+<p>右上「游戏模式 / 全览模式」切换（当前项绿色底）：</p>
+<table>
+  <tr><th>模式</th><th>怎么看</th><th>整团怎么换</th></tr>
+  <tr><td><b>游戏模式</b>（默认）</td><td>顶部「一团 / 二团…」按钮切团，同屏只看当前一团</td><td><b>拖团按钮</b>到另一团按钮上 → 两团<b>编制互换</b>（按钮上的团名不换）</td></tr>
+  <tr><td><b>全览模式</b></td><td>一行两团、整体缩小，上下滚动看全部</td><td><b>拖团标题</b>到另一团 → 同样只互换编制内容</td></tr>
+</table>
+
+<h3 id="roster-drag">5.3 拖拽怎么用</h3>
+<ul>
+  <li><b>成员</b>：从「未入团」或号位拖到空号位 / 已占号位（互换）/ 拖回未入团。</li>
+  <li><b>小队</b>：按住小队标题栏（不要点在姓名牌上）拖到另一小队 → 整队 6 人互换。</li>
+  <li><b>整团</b>：见上表（游戏模式拖 Tab；全览拖团标题）。</li>
+</ul>
+<div class="callout">
+  <b>游戏模式跨团放人（重点）：</b>
+  <ol class="steps">
+    <li>拖起姓名牌（或小队），移到目标团的「二团 / 三团…」<b>切换按钮</b>上。</li>
+    <li><b>停留约 0.3 秒</b>（掠过不算）→ 自动切到该团，按钮会先浅色提示。</li>
+    <li>再把人放到该团某个号位上完成互换 / 入位。</li>
+  </ol>
+</div>
+<p><b>自动滚动：</b>拖着东西在编组区或未入团列表的<b>上下边缘停留约 0.3 秒</b>后才会平滑滚动；从待入团拖出来时快速掠过边缘不会「点一下滚一下」。</p>
+
+<h3 id="roster-auto">5.4 自动编组</h3>
+<p>工具栏「<b>自动编组</b>」（不做「复制方案」）：按规则<b>覆盖</b>当前方案全部号位，仍须再点「<b>保存</b>」。</p>
+<ol class="steps">
+  <li>1～6 号是选人<b>优先级</b>：战士(T) → 歌颂 → 学徒 → 占卜 → 窥秘 → 观众；缺某途径就用其他人<b>补满</b>，号位从 1 号起<b>连续入座</b>（不空头、不空中间）。</li>
+  <li><b>上一小队未满，不开下一小队</b>；同一途径在小队内<b>紧挨成块</b>；观众尽量每小队都有。</li>
+  <li><b>评分高</b>者优先进靠前的团 / 小队；人多时自动加团（最多 6），仍放不下的留在未入团。</li>
+</ol>
+<p>用前会二次确认。跑完请人工扫一眼再保存。</p>
+
+<h3 id="roster-pool">5.5 未入团池</h3>
+<p>底栏「未入团」：可搜角色名 / 拼音首字母；<b>途径单选</b>筛选；按<b>评分 / 途径</b>升降序（默认评分降序）。</p>
+
 <!-- ================= 组队 ================= -->
-<h2 id="teams">五 组队</h2>
+<h2 id="teams">六 组队</h2>
 <p><b>这个功能用来干什么：</b>活动下开「车队」招人——谁当队长、差几个人、几点开打，一目了然。管理端不直接操作队伍（队伍总览已暂缓），组队全流程发生在小程序。</p>
-<h3 id="teams-rules">5.1 规则速览</h3>
+<h3 id="teams-rules">6.1 规则速览</h3>
 <table>
   <tr><th>规则</th><th>说明</th></tr>
   <tr><td>挂靠活动</td><td>队伍必须建在某个「开启组队」的活动下</td></tr>
@@ -484,7 +540,7 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
   <tr><td>到点</td><td>到达队伍「开打时间」自动变为「已开始」</td></tr>
   <tr><td>唯一性</td><td>同一活动一人只能进一支队伍</td></tr>
 </table>
-<h3 id="teams-mini">5.2 小程序端：建队与入队</h3>
+<h3 id="teams-mini">6.2 小程序端：建队与入队</h3>
 <figure>
   <img class="mini" src="使用手册-配图/小程序活动队伍招募页-标注.png" alt="小程序队伍列表">
   <figcaption>本活动队伍列表：① 创建队伍 ② 时间 / 身份筛选 ③ 队伍列表（图为空态）</figcaption>
@@ -501,7 +557,7 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
 </ol>
 
 <!-- ================= 出勤看板 ================= -->
-<h2 id="board">六 出勤看板</h2>
+<h2 id="board">七 出勤看板</h2>
 <p><b>这个页面用来干什么：</b>运营视角回答三个问题——<b>今天有什么活动、谁来没来、最近谁活跃谁消失</b>。RSVP 是意向，这里是管理员确认后的<strong>考勤</strong>账本。</p>
 <figure>
   <img src="使用手册-配图/管理端出勤看板页-标注.png" alt="管理端出勤看板">
@@ -520,7 +576,7 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
 </div>
 
 <!-- ================= 公告 ================= -->
-<h2 id="announcements">七 公告发布</h2>
+<h2 id="announcements">八 公告发布</h2>
 <p><b>这个页面用来干什么：</b>发俱乐部通知。置顶的公告会转着圈顶在最前面——开服公告、招募管理员这类重要事，记得置顶。</p>
 <figure>
   <img src="使用手册-配图/管理端公告维护页-标注.png" alt="管理端公告页">
@@ -533,19 +589,19 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
 </ol>
 
 <!-- ================= 踏云寻芳 ================= -->
-<h2 id="gallery">八 踏云寻芳</h2>
+<h2 id="gallery">九 踏云寻芳</h2>
 <p><b>这个功能用来干什么：</b>成员的晒图墙——游戏风景、角色自拍配上题目发出来，互相点赞。管理端管总量和违规内容。</p>
 <figure>
   <img src="使用手册-配图/管理端踏云寻芳管理页-标注.png" alt="管理端踏云寻芳">
   <figcaption>踏云寻芳管理：① 用量统计卡片 ② 容量上限调整 ③ 预览图（点开详情弹窗） ④ 操作列（详情 / 撤回）</figcaption>
 </figure>
-<h3 id="gallery-admin">8.1 管理端：看总量、管内容</h3>
+<h3 id="gallery-admin">9.1 管理端：看总量、管内容</h3>
 <ol class="steps">
   <li>顶部统计卡：作品数、图片数、已占用、容量上限、用量百分比。</li>
   <li>云存储是要花钱的，默认软配额 <b>2 GiB</b>。快满了在「调整容量上限」改数字，点「保存上限」。</li>
   <li>点缩略图或「详情」看作品全部图片；违规或应作者要求，点「<b>撤回</b>」整部下架（也可在详情里删单张）。</li>
 </ol>
-<h3 id="gallery-mini">8.2 小程序端：发图与互动</h3>
+<h3 id="gallery-mini">9.2 小程序端：发图与互动</h3>
 <figure>
   <img class="mini" src="使用手册-配图/小程序端踏云寻芳列表页-标注.png" alt="小程序踏云寻芳列表">
   <figcaption>踏云寻芳列表：① 发布 ② 排序切换（点赞最多 / 最新发布） ③ 双列作品卡片</figcaption>
@@ -564,7 +620,7 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
 </div>
 
 <!-- ================= 俱乐部资料 ================= -->
-<h2 id="club">九 俱乐部资料设置</h2>
+<h2 id="club">十 俱乐部资料设置</h2>
 <p><b>这个页面用来干什么：</b>小程序首页「门厅」的门面——名称、图标、一句话简介都在这改。</p>
 <figure>
   <img src="使用手册-配图/管理端俱乐部资料维护页-标注.png" alt="管理端俱乐部资料">
@@ -577,7 +633,7 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
 </ol>
 
 <!-- ================= 提醒设置 ================= -->
-<h2 id="reminders">十 提醒设置</h2>
+<h2 id="reminders">十一 提醒设置</h2>
 <p><b>这个页面用来干什么：</b>全俱乐部微信提醒的总开关——提前多久提醒、用什么模板、发哪个版本的小程序。</p>
 <figure>
   <img src="使用手册-配图/管理端提醒设置页-标注.png" alt="管理端提醒设置">
@@ -594,7 +650,7 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
 </div>
 
 <!-- ================= 首页与我的 ================= -->
-<h2 id="home">十一 小程序首页与「我的」</h2>
+<h2 id="home">十二 小程序首页与「我的」</h2>
 <p><b>这两个页面用来干什么：</b>首页是成员每天打开的「会务大厅」；「我的」是个人事务中心。管理员日常触达成员，主要靠首页这两块。</p>
 <figure>
   <img class="mini" src="使用手册-配图/小程序首页-标注.png" alt="小程序首页">
@@ -612,7 +668,7 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
 </ul>
 
 <!-- ================= FAQ ================= -->
-<h2 id="faq">十二 常见问题 FAQ</h2>
+<h2 id="faq">十三 常见问题 FAQ</h2>
 <table>
   <tr><th>问题</th><th>答案</th></tr>
   <tr><td>登录页二维码出不来？</td><td>2026-11-04 起未认证主体微信不再下发小程序码。改用<b>票号登录</b>（第一章方式一）或应急账号 <kbd>admin</kbd>/<kbd>admin</kbd>。</td></tr>
@@ -622,6 +678,8 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
   <tr><td>手滑移出了人？</td><td>不用慌：手录或 OCR 导入同名角色即自动恢复在职并保留数据。</td></tr>
   <tr><td>周期活动的报名怎么「没了」？</td><td>每一场结束后自动清空 RSVP 和队伍、滚到下一场，这是设计行为。需要留档就在换场前「导出 RSVP」（系统也会留存场次日快照）。</td></tr>
   <tr><td>整周容器怎么不显示在今日活动？</td><td>跨日周常容器只在「本周活动」出现；其下队伍的开打日期是今天时才会抬入今日列表。开打时间填在队伍上。</td></tr>
+  <tr><td>团队编组跨团怎么拖？</td><td><b>游戏模式</b>：把人拖到目标团按钮上<b>停留约 0.3 秒</b>切团，再放入号位；或改用<b>全览模式</b>一眼看多团。拖团按钮可互换两团编制。</td></tr>
+  <tr><td>自动编组会直接落库吗？</td><td>不会。只改当前方案本地状态，满意后点「<b>保存</b>」；不满意可刷新/重开方案放弃未保存改动。</td></tr>
   <tr><td>踏云寻芳图片误删能找回吗？</td><td>不能。撤回 / 删除是尽力删除云存储，无回收站。删前跟作者确认。</td></tr>
   <tr><td>邀请码能发多少人？</td><td>生成时自定「次数上限」，用完自动失效；也可手动停用。同一角色名只能绑一个微信。</td></tr>
   <tr><td>游戏 UI 改版后 OCR 失效？</td><td>OCR 针对当前游戏成员列表版面做的解析，官方改版可能要调解析逻辑——先用手录顶着，反馈给开发者。</td></tr>
@@ -658,9 +716,11 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
   <tr><td>票号（登录编号）</td><td>管理端登录页生成的一次性短码，在小程序「我的 → 扫码」粘贴确认登录</td></tr>
   <tr><td>会务条</td><td>小程序首页顶部的身份 + 日程摘要条</td></tr>
   <tr><td>踏云寻芳</td><td>成员晒图功能名，取自游戏玩法意象</td></tr>
+  <tr><td>团队编组</td><td>俱乐部长期战团/小队编制（管理端）；与活动「组队 LFG」无关</td></tr>
+  <tr><td>自动编组</td><td>按途径优先级与评分规则一键填满当前方案号位，须再保存</td></tr>
 </table>
 
-<p class="sub" style="margin-top:40px;border-top:1px solid var(--border);padding-top:12px">诡秘之主 · 俱乐部管理 使用手册 v1.0 ｜ 配图由项目截图加注生成，原图保留于「项目页面截图 /」 ｜ 文档随版本更新，如与实际界面不符以线上版本为准</p>
+<p class="sub" style="margin-top:40px;border-top:1px solid var(--border);padding-top:12px">诡秘之主 · 俱乐部管理 使用手册 v1.1 ｜ 配图由项目截图加注生成，原图保留于「项目页面截图 /」 ｜ 文档随版本更新，如与实际界面不符以线上版本为准</p>
 </main>
 </div>
 

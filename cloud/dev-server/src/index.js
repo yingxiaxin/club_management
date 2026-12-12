@@ -34,6 +34,7 @@ import * as cloudUsers from './cloudUsers.js'
 import * as cloudBoard from './cloudBoard.js'
 import * as cloudAttendance from './cloudAttendance.js'
 import * as cloudAttendanceMail from './cloudAttendanceMail.js'
+import * as cloudRoster from './cloudRoster.js'
 import { recognizeMemberScreenshots } from './ocr/recognize.js'
 import { recognizePartyScreenshots } from './ocr/partyRecognize.js'
 import { humanizeNetworkError, isTransientNetworkError, withRetries } from './ocr/netError.js'
@@ -590,6 +591,67 @@ app.delete('/api/announcements/:id', requireAdmin, async (req, res) => {
   }
 })
 
+/** —— 团队编组 —— */
+app.get('/api/roster/schemes', requireAdmin, async (_req, res) => {
+  try {
+    if (!requireCloudActivities(res)) return
+    const data = await cloudRoster.listSchemes()
+    res.json({ ok: true, data })
+  } catch (err) {
+    res.status(err.status || 500).json({ ok: false, message: err.message })
+  }
+})
+
+app.post('/api/roster/schemes', requireAdmin, async (req, res) => {
+  try {
+    if (!requireCloudActivities(res)) return
+    const data = await cloudRoster.createScheme(req.body || {})
+    res.status(201).json({ ok: true, data })
+  } catch (err) {
+    res.status(err.status || 500).json({ ok: false, message: err.message })
+  }
+})
+
+app.get('/api/roster/schemes/:id', requireAdmin, async (req, res) => {
+  try {
+    if (!requireCloudActivities(res)) return
+    const data = await cloudRoster.getScheme(req.params.id)
+    res.json({ ok: true, data })
+  } catch (err) {
+    res.status(err.status || 500).json({ ok: false, message: err.message })
+  }
+})
+
+app.put('/api/roster/schemes/:id', requireAdmin, async (req, res) => {
+  try {
+    if (!requireCloudActivities(res)) return
+    const data = await cloudRoster.updateScheme(req.params.id, req.body || {})
+    res.json({ ok: true, data })
+  } catch (err) {
+    res.status(err.status || 500).json({ ok: false, message: err.message })
+  }
+})
+
+app.post('/api/roster/schemes/:id/activate', requireAdmin, async (req, res) => {
+  try {
+    if (!requireCloudActivities(res)) return
+    const data = await cloudRoster.activateScheme(req.params.id)
+    res.json({ ok: true, data })
+  } catch (err) {
+    res.status(err.status || 500).json({ ok: false, message: err.message })
+  }
+})
+
+app.delete('/api/roster/schemes/:id', requireAdmin, async (req, res) => {
+  try {
+    if (!requireCloudActivities(res)) return
+    const data = await cloudRoster.deleteScheme(req.params.id)
+    res.json({ ok: true, data })
+  } catch (err) {
+    res.status(err.status || 500).json({ ok: false, message: err.message })
+  }
+})
+
 /** —— 踏云寻芳 —— */
 app.get('/api/gallery', requireAdmin, async (_req, res) => {
   try {
@@ -848,6 +910,16 @@ app.put('/api/activities/:id', requireAdmin, async (req, res) => {
   try {
     if (!requireCloudActivities(res)) return
     const data = await cloudActivities.updateActivity(req.params.id, req.body || {})
+    res.json({ ok: true, data })
+  } catch (err) {
+    res.status(err.status || 500).json({ ok: false, message: err.message })
+  }
+})
+
+app.delete('/api/activities/:id', requireAdmin, async (req, res) => {
+  try {
+    if (!requireCloudActivities(res)) return
+    const data = await cloudActivities.deleteActivity(req.params.id)
     res.json({ ok: true, data })
   } catch (err) {
     res.status(err.status || 500).json({ ok: false, message: err.message })

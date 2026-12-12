@@ -65,6 +65,11 @@ export function transitionActivity(id: string, action: 'publish' | 'cancel' | 's
   return unwrap<Activity>(http.post(`/api/activities/${id}/transition`, { action }))
 }
 
+/** 硬删除：仅草稿 / 已取消 / 已结束；级联清 RSVP·快照·点名·队伍等 */
+export function deleteActivity(id: string) {
+  return unwrap<{ id: string; deleted: boolean }>(http.delete(`/api/activities/${id}`))
+}
+
 export type RsvpOccurrenceOption = {
   dateKey: string
   label: string

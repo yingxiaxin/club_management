@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   createActivity,
+  deleteActivity,
   exportActivityRsvpsCsv,
   fetchActivities,
   fetchActivityRsvpOccurrences,
@@ -15,6 +16,9 @@ import {
   type RsvpOccurrenceOption,
   type ScheduleParts,
 } from '@/api/activities'
+import { nameFuzzyMatch } from '@/utils/nameSearch'
+
+const DELETABLE_STATUSES: ActivityStatus[] = ['draft', 'cancelled', 'ended']
 
 const TYPE_LABEL: Record<ActivityType, string> = {
   daily: '日常',
@@ -52,6 +56,8 @@ const WEEKDAY_OPTIONS = [
 const loading = ref(false)
 const activities = ref<Activity[]>([])
 const statusFilter = ref<'all' | ActivityStatus>('published')
+/** 标题模糊：汉字子串 / 拼音首字母（与点名搜名同规则） */
+const titleQuery = ref('')
 
 const dialogOpen = ref(false)
 const editingId = ref<string | null>(null)
@@ -174,8 +180,15 @@ const yearOptions = computed(() => {
 })
 
 const filteredActivities = computed(() => {
-  if (statusFilter.value === 'all') return activities.value
-  return activities.value.filter((a) => a.status === statusFilter.value)
+  let list = activities.value
+  if (statusFilter.value !== 'all') {
+    list = list.filter((a) => a.status === statusFilter.value)
+  }
+  const q = titleQuery.value.trim()
+  if (q) {
+    list = list.filter((a) => nameFuzzyMatch(a.title || '', q))
+  }
+  return list
 })
 
 /** 开启提醒时按开始分量自动选周期（提前量跟俱乐部设置） */
@@ -414,6 +427,35 @@ async function onCancel(row: Activity) {
   }
 }
 
+function canDelete(row: Activity) {
+  return DELETABLE_STATUSES.includes(row.status)
+}
+
+async function onDelete(row: Activity) {
+  if (!canDelete(row)) {
+    ElMessage.warning('已发布或进行中的活动须先取消，再删除')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      `确定删除活动「${row.title}」？\n\n此操作不可恢复。删除后，该活动关联的 RSVP、场次快照、点名记录、队伍（含入队申请）以及提醒订阅/发送记录将一并删除，请谨慎。`,
+      '删除活动',
+      {
+        type: 'warning',
+        confirmButtonText: '确认删除',
+        cancelButtonText: '返回',
+        distinguishCancelAndClose: true,
+      },
+    )
+    await deleteActivity(row.id)
+    ElMessage.success('已删除')
+    await load()
+  } catch (e) {
+    if (e === 'cancel' || e === 'close') return
+    ElMessage.error(e instanceof Error ? e.message : '删除失败')
+  }
+}
+
 function formatSchedule(row: Activity, which: 'start' | 'end') {
   const s = scheduleFromActivity(row, which)
   if (!hasAnySchedule(s)) return '—'
@@ -472,7 +514,7 @@ onMounted(load)
       </header>
 
       <div class="toolbar">
-        <el-radio-group v-model="statusFilter" size="small">
+        <el-radio-group v-model="statusFilter">
           <el-radio-button label="all">全部</el-radio-button>
           <el-radio-button label="draft">草稿</el-radio-button>
           <el-radio-button label="published">已发布</el-radio-button>
@@ -480,6 +522,12 @@ onMounted(load)
           <el-radio-button label="ended">已结束</el-radio-button>
           <el-radio-button label="cancelled">已取消</el-radio-button>
         </el-radio-group>
+        <el-input
+          v-model="titleQuery"
+          clearable
+          placeholder="按标题模糊搜索（汉字 / 拼音首字母）"
+          class="title-search"
+        />
       </div>
 
       <div class="table-wrap">
@@ -516,7 +564,7 @@ onMounted(load)
               </span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="300" min-width="300" fixed="right">
+          <el-table-column label="操作" width="360" min-width="360" fixed="right">
             <template #default="{ row }">
               <el-button
                 v-if="row.status !== 'cancelled' && row.status !== 'ended'"
@@ -542,6 +590,14 @@ onMounted(load)
                 @click="onCancel(row)"
               >
                 取消
+              </el-button>
+              <el-button
+                v-if="canDelete(row)"
+                text
+                type="danger"
+                @click="onDelete(row)"
+              >
+                删除
               </el-button>
             </template>
           </el-table-column>
@@ -757,8 +813,17 @@ onMounted(load)
 }
 
 .toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
   margin-bottom: var(--space-3);
   flex-shrink: 0;
+}
+
+.title-search {
+  width: 320px;
+  max-width: 100%;
 }
 
 .ok {

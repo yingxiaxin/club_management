@@ -12,10 +12,22 @@ const { isPeriodicTemplate, resolveOccurrence } = require(
 
 const ACTIVITIES = 'activities'
 const ENDABLE_STATUSES = new Set(['published', 'ongoing'])
+/** 管理端硬删除允许的状态；已发布/进行中须先取消 */
+const DELETABLE_STATUSES = new Set(['draft', 'cancelled', 'ended'])
 
 const ACTIVITY_TYPES = new Set(['daily', 'weekly', 'pvp', 'custom'])
 const ACTIVITY_STATUSES = new Set(['draft', 'published', 'ongoing', 'ended', 'cancelled'])
 const REMINDER_CYCLES = new Set(['none', 'once', 'daily', 'weekly', 'monthly'])
+
+const CASCADE_BY_ACTIVITY = [
+  'activity_rsvps',
+  'activity_rsvp_snapshots',
+  'activity_attendance',
+  'subscriptions',
+  'reminder_jobs',
+]
+const TEAMS = 'teams'
+const TEAM_APPS = 'team_applications'
 
 let app = null
 let collectionsReady = false
@@ -414,6 +426,111 @@ export async function updateActivity(id, payload = {}) {
 
   await getDb().collection(ACTIVITIES).doc(String(id)).update(patch)
   return { ...row, ...patch }
+}
+
+/**
+ * 按 activityId 分页删除某集合文档；集合不存在视为 0。
+ * @returns {Promise<number>}
+ */
+async function removeDocsByField(collection, field, value) {
+  const database = getDb()
+  const pageSize = 100
+  let removed = 0
+  for (;;) {
+    let rows = []
+    try {
+      const res = await database
+        .collection(collection)
+        .where({ [field]: String(value) })
+        .limit(pageSize)
+        .get()
+      rows = res.data || []
+    } catch (e) {
+      const msg = String(e?.message || e || '')
+      if (/COLLECTION_NOT_EXIST|ResourceNotFound|not exist/i.test(msg)) return removed
+      throw e
+    }
+    if (!rows.length) break
+    for (const row of rows) {
+      await database.collection(collection).doc(row._id).remove()
+      removed += 1
+    }
+    if (rows.length < pageSize) break
+  }
+  return removed
+}
+
+/**
+ * 硬删除活动：仅 draft / cancelled / ended。
+ * 级联清 RSVP、快照、点名、队伍(+申请)、订阅与提醒去重。
+ */
+export async function deleteActivity(id) {
+  await ensureActivityCollections()
+  const docId = String(id || '').trim()
+  if (!docId) throw err('缺少活动 id', 400)
+
+  const row = await getActivity(docId)
+  if (!row) throw err('活动不存在', 404)
+  if (!DELETABLE_STATUSES.has(row.status)) {
+    throw err('已发布或进行中的活动须先取消，再删除', 409)
+  }
+
+  const counts = {
+    activity_rsvps: 0,
+    activity_rsvp_snapshots: 0,
+    activity_attendance: 0,
+    subscriptions: 0,
+    reminder_jobs: 0,
+    team_applications: 0,
+    teams: 0,
+  }
+
+  for (const name of CASCADE_BY_ACTIVITY) {
+    counts[name] = await removeDocsByField(name, 'activityId', docId)
+  }
+
+  // 队伍无统一 where 删除申请：先列出该活动队伍，再按 teamId 清申请后硬删队伍
+  const database = getDb()
+  let teamRows = []
+  try {
+    const pageSize = 100
+    let offset = 0
+    for (;;) {
+      const res = await database
+        .collection(TEAMS)
+        .where({ activityId: docId })
+        .skip(offset)
+        .limit(pageSize)
+        .get()
+      const batch = res.data || []
+      teamRows.push(...batch)
+      if (batch.length < pageSize) break
+      offset += pageSize
+    }
+  } catch (e) {
+    const msg = String(e?.message || e || '')
+    if (!/COLLECTION_NOT_EXIST|ResourceNotFound|not exist/i.test(msg)) throw e
+  }
+
+  for (const team of teamRows) {
+    const teamId = team._id
+    counts.team_applications += await removeDocsByField(TEAM_APPS, 'teamId', teamId)
+    try {
+      await database.collection(TEAMS).doc(String(teamId)).remove()
+      counts.teams += 1
+    } catch (e) {
+      console.warn('[cloudActivities] delete team', teamId, e?.message || e)
+    }
+  }
+
+  try {
+    await database.collection(ACTIVITIES).doc(docId).remove()
+  } catch (e) {
+    throw err(e.message || '删除活动失败', 500)
+  }
+
+  console.info('[cloudActivities] deleteActivity', docId, counts)
+  return { id: docId, deleted: true, counts }
 }
 
 /**

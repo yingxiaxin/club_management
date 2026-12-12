@@ -31,6 +31,11 @@ const router = createRouter({
           component: () => import('@/views/ActivitiesView.vue'),
         },
         {
+          path: 'roster',
+          name: 'roster',
+          component: () => import('@/views/RosterView.vue'),
+        },
+        {
           path: 'attendance-board',
           name: 'attendance-board',
           component: () => import('@/views/AttendanceBoardView.vue'),
