@@ -6,6 +6,7 @@
 const RULES = [
   { key: 'pryer', patterns: ['窥秘'] },
   { key: 'diviner', patterns: ['占卜'] },
+  { key: 'assassin', patterns: ['刺客'] },
   { key: 'audience', patterns: ['观众'] },
   { key: 'warrior', patterns: ['战士'] },
   { key: 'apprentice', patterns: ['学徒'] },

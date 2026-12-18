@@ -349,7 +349,7 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
 <h3 id="members-add">2.1 手动新增 / 编辑一名成员</h3>
 <ol class="steps">
   <li>点右上「<b>新增成员</b>」（改人则点该行「<b>编辑</b>」）。</li>
-  <li>填<b>角色名</b>（必填、全俱乐部唯一）、等级、<b>非凡评分</b>、风尚度、序列 / 途径（下拉六选一，可留空）、职位（会长 / 副会长 / 外交官 / 俱乐部之星 / 正式会员 / 骨干 / 成员 / 候补）、备注。</li>
+  <li>填<b>角色名</b>（必填、全俱乐部唯一）、等级、<b>非凡评分</b>、风尚度、序列 / 途径（下拉七选一，可留空）、职位（会长 / 副会长 / 外交官 / 俱乐部之星 / 正式会员 / 骨干 / 成员 / 候补）、备注。</li>
   <li>点「保存」。备注是<b>全员可见</b>的，写「常用小号」「主坦」这类信息很合适。</li>
 </ol>
 <h3 id="members-ocr">2.2 从截图导入（OCR，批量录入的主力）</h3>
@@ -518,7 +518,7 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
 <h3 id="roster-auto">5.4 自动编组</h3>
 <p>工具栏「<b>自动编组</b>」（不做「复制方案」）：按规则<b>覆盖</b>当前方案全部号位，仍须再点「<b>保存</b>」。</p>
 <ol class="steps">
-  <li>1～6 号是选人<b>优先级</b>：战士(T) → 歌颂 → 学徒 → 占卜 → 窥秘 → 观众；缺某途径就用其他人<b>补满</b>，号位从 1 号起<b>连续入座</b>（不空头、不空中间）。</li>
+  <li>1～6 号是选人<b>优先级</b>：战士(T) → 歌颂 → 学徒 → 刺客 → 占卜 → 窥秘 → 观众；缺某途径就用其他人<b>补满</b>，号位从 1 号起<b>连续入座</b>（不空头、不空中间）。</li>
   <li><b>上一小队未满，不开下一小队</b>；同一途径在小队内<b>紧挨成块</b>；观众尽量每小队都有。</li>
   <li><b>评分高</b>者优先进靠前的团 / 小队；人多时自动加团（最多 6），仍放不下的留在未入团。</li>
 </ol>
@@ -700,8 +700,9 @@ kbd{background:var(--elevated);border:1px solid var(--border);border-bottom-widt
 <table>
   <tr><th>途径</th><th>色标</th><th>途径</th><th>色标</th></tr>
   <tr><td><span class="chip" style="background:#94c7b1"></span>观众</td><td>#94c7b1</td><td><span class="chip" style="background:#2c81b0"></span>学徒</td><td>#2c81b0</td></tr>
-  <tr><td><span class="chip" style="background:#d3742e"></span>战士</td><td>#d3742e</td><td><span class="chip" style="background:#54599f"></span>占卜</td><td>#54599f</td></tr>
-  <tr><td><span class="chip" style="background:#debd39"></span>歌颂</td><td>#debd39</td><td><span class="chip" style="background:#975dc1"></span>窥秘</td><td>#975dc1</td></tr>
+  <tr><td><span class="chip" style="background:#d3742e"></span>战士</td><td>#d3742e</td><td><span class="chip" style="background:#d0287c"></span>刺客</td><td>#d0287c</td></tr>
+  <tr><td><span class="chip" style="background:#debd39"></span>歌颂</td><td>#debd39</td><td><span class="chip" style="background:#54599f"></span>占卜</td><td>#54599f</td></tr>
+  <tr><td></td><td></td><td><span class="chip" style="background:#975dc1"></span>窥秘</td><td>#975dc1</td></tr>
 </table>
 <p class="sub">名单、报名、队伍、晒图里的角色名颜色即按此着色；未填途径用默认色。</p>
 

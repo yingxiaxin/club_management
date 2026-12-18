@@ -998,6 +998,11 @@ onUnmounted(() => window.removeEventListener('paste', onOcrPaste))
   border-color: var(--color-pathway-apprentice);
   background: var(--color-pathway-apprentice-muted);
 }
+.pathway-tag-assassin {
+  color: var(--color-pathway-assassin);
+  border-color: var(--color-pathway-assassin);
+  background: var(--color-pathway-assassin-muted);
+}
 .pathway-tag-diviner {
   color: var(--color-pathway-diviner);
   border-color: var(--color-pathway-diviner);
@@ -1017,6 +1022,7 @@ onUnmounted(() => window.removeEventListener('paste', onOcrPaste))
 .table-wrap :deep(.el-table .pathway-row-warrior > td.el-table__cell),
 .table-wrap :deep(.el-table .pathway-row-bard > td.el-table__cell),
 .table-wrap :deep(.el-table .pathway-row-apprentice > td.el-table__cell),
+.table-wrap :deep(.el-table .pathway-row-assassin > td.el-table__cell),
 .table-wrap :deep(.el-table .pathway-row-diviner > td.el-table__cell),
 .table-wrap :deep(.el-table .pathway-row-pryer > td.el-table__cell) {
   background-color: transparent !important;
@@ -1060,6 +1066,15 @@ onUnmounted(() => window.removeEventListener('paste', onOcrPaste))
     transparent 100%
   );
 }
+.table-wrap :deep(.el-table tr.pathway-row-assassin) {
+  background: linear-gradient(
+    90deg,
+    var(--color-pathway-assassin) 0,
+    var(--color-pathway-assassin) 3px,
+    var(--color-pathway-assassin-muted) 3px,
+    transparent 100%
+  );
+}
 .table-wrap :deep(.el-table tr.pathway-row-diviner) {
   background: linear-gradient(
     90deg,
@@ -1083,6 +1098,7 @@ onUnmounted(() => window.removeEventListener('paste', onOcrPaste))
 .table-wrap :deep(.el-table tr.pathway-row-warrior:hover > td.el-table__cell),
 .table-wrap :deep(.el-table tr.pathway-row-bard:hover > td.el-table__cell),
 .table-wrap :deep(.el-table tr.pathway-row-apprentice:hover > td.el-table__cell),
+.table-wrap :deep(.el-table tr.pathway-row-assassin:hover > td.el-table__cell),
 .table-wrap :deep(.el-table tr.pathway-row-diviner:hover > td.el-table__cell),
 .table-wrap :deep(.el-table tr.pathway-row-pryer:hover > td.el-table__cell) {
   background-color: transparent !important;

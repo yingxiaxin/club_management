@@ -31,6 +31,7 @@ const AUTO_SLOT_PATHWAYS: PathwayKey[] = [
   'warrior',
   'bard',
   'apprentice',
+  'assassin',
   'diviner',
   'pryer',
   'audience',
@@ -343,7 +344,7 @@ async function onAutoRoster() {
   if (!schemeId.value) return
   try {
     await ElMessageBox.confirm(
-      '将按「战士→歌颂→学徒→占卜→窥秘→观众」优先选人、评分高靠前团的规则重新编排（缺途径则用其他人填满号位，不留空档；覆盖现有编组，需再点「保存」）。确定？',
+      '将按「战士→歌颂→学徒→刺客→占卜→窥秘→观众」优先选人、评分高靠前团的规则重新编排（缺途径则用其他人填满号位，不留空档；覆盖现有编组，需再点「保存」）。确定？',
       '自动编组',
       { type: 'warning', confirmButtonText: '开始编组', cancelButtonText: '取消' },
     )
@@ -2810,6 +2811,14 @@ onBeforeUnmount(() => {
   background: linear-gradient(
     90deg,
     var(--color-pathway-apprentice-muted) 0%,
+    var(--color-bg) 40%
+  );
+}
+.card-pathway-assassin {
+  border-left-color: var(--color-pathway-assassin);
+  background: linear-gradient(
+    90deg,
+    var(--color-pathway-assassin-muted) 0%,
     var(--color-bg) 40%
   );
 }

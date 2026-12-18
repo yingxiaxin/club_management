@@ -24,6 +24,11 @@
   --pathway-muted: var(--color-pathway-apprentice-muted);
 }
 
+.pathway-assassin {
+  --pathway: var(--color-pathway-assassin);
+  --pathway-muted: var(--color-pathway-assassin-muted);
+}
+
 .pathway-diviner {
   --pathway: var(--color-pathway-diviner);
   --pathway-muted: var(--color-pathway-diviner-muted);

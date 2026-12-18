@@ -140,8 +140,16 @@ const liveMarkCounts = computed(() => {
   return c
 })
 
-/** 与成员列表途径筛选项顺序一致：观众→战士→歌颂→学徒→占卜→窥秘→未填 */
-const PATHWAY_SORT_ORDER = ['audience', 'warrior', 'bard', 'apprentice', 'diviner', 'pryer'] as const
+/** 与成员列表途径筛选项顺序一致：观众→战士→歌颂→学徒→刺客→占卜→窥秘→未填 */
+const PATHWAY_SORT_ORDER = [
+  'audience',
+  'warrior',
+  'bard',
+  'apprentice',
+  'assassin',
+  'diviner',
+  'pryer',
+] as const
 
 function pathwaySortRank(pathway?: string) {
   const key = resolvePathwayKey(pathway)
@@ -2401,6 +2409,15 @@ onMounted(load)
     transparent 100%
   );
 }
+.roster-card.pathway-row-assassin {
+  background: linear-gradient(
+    90deg,
+    var(--color-pathway-assassin) 0,
+    var(--color-pathway-assassin) 3px,
+    var(--color-pathway-assassin-muted) 3px,
+    transparent 100%
+  );
+}
 .roster-card.pathway-row-diviner {
   background: linear-gradient(
     90deg,
@@ -2622,6 +2639,11 @@ onMounted(load)
   border-color: var(--color-pathway-apprentice);
   background: var(--color-pathway-apprentice-muted);
 }
+.pathway-tag.pathway-tag-assassin {
+  color: var(--color-pathway-assassin);
+  border-color: var(--color-pathway-assassin);
+  background: var(--color-pathway-assassin-muted);
+}
 .pathway-tag.pathway-tag-diviner {
   color: var(--color-pathway-diviner);
   border-color: var(--color-pathway-diviner);
@@ -2637,6 +2659,7 @@ onMounted(load)
 .table-wrap :deep(.el-table .pathway-row-warrior > td.el-table__cell),
 .table-wrap :deep(.el-table .pathway-row-bard > td.el-table__cell),
 .table-wrap :deep(.el-table .pathway-row-apprentice > td.el-table__cell),
+.table-wrap :deep(.el-table .pathway-row-assassin > td.el-table__cell),
 .table-wrap :deep(.el-table .pathway-row-diviner > td.el-table__cell),
 .table-wrap :deep(.el-table .pathway-row-pryer > td.el-table__cell) {
   background-color: transparent !important;
@@ -2679,6 +2702,15 @@ onMounted(load)
     transparent 100%
   );
 }
+.table-wrap :deep(.el-table tr.pathway-row-assassin) {
+  background: linear-gradient(
+    90deg,
+    var(--color-pathway-assassin) 0,
+    var(--color-pathway-assassin) 3px,
+    var(--color-pathway-assassin-muted) 3px,
+    transparent 100%
+  );
+}
 .table-wrap :deep(.el-table tr.pathway-row-diviner) {
   background: linear-gradient(
     90deg,
@@ -2702,6 +2734,7 @@ onMounted(load)
 .table-wrap :deep(.el-table tr.pathway-row-warrior:hover > td.el-table__cell),
 .table-wrap :deep(.el-table tr.pathway-row-bard:hover > td.el-table__cell),
 .table-wrap :deep(.el-table tr.pathway-row-apprentice:hover > td.el-table__cell),
+.table-wrap :deep(.el-table tr.pathway-row-assassin:hover > td.el-table__cell),
 .table-wrap :deep(.el-table tr.pathway-row-diviner:hover > td.el-table__cell),
 .table-wrap :deep(.el-table tr.pathway-row-pryer:hover > td.el-table__cell) {
   background-color: transparent !important;

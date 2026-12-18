@@ -5,12 +5,14 @@ export type PathwayKey =
   | 'warrior'
   | 'bard'
   | 'apprentice'
+  | 'assassin'
   | 'diviner'
   | 'pryer'
 
 const RULES: { key: PathwayKey; patterns: string[] }[] = [
   { key: 'pryer', patterns: ['窥秘'] },
   { key: 'diviner', patterns: ['占卜'] },
+  { key: 'assassin', patterns: ['刺客'] },
   { key: 'audience', patterns: ['观众'] },
   { key: 'warrior', patterns: ['战士'] },
   { key: 'apprentice', patterns: ['学徒'] },
@@ -23,6 +25,7 @@ export const PATHWAY_FILTER_OPTIONS = [
   '战士',
   '歌颂',
   '学徒',
+  '刺客',
   '占卜',
   '窥秘',
   '未填写',
@@ -34,6 +37,7 @@ export const PATHWAY_FORM_OPTIONS = [
   '战士',
   '歌颂',
   '学徒',
+  '刺客',
   '占卜',
   '窥秘',
 ] as const
@@ -43,6 +47,7 @@ const FORM_BY_KEY: Record<PathwayKey, (typeof PATHWAY_FORM_OPTIONS)[number]> = {
   warrior: '战士',
   bard: '歌颂',
   apprentice: '学徒',
+  assassin: '刺客',
   diviner: '占卜',
   pryer: '窥秘',
 }
